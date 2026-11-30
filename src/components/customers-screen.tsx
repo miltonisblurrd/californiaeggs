@@ -79,7 +79,7 @@ export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
           const bal = customerBalance(s, c.id).balance;
           const custom = Object.keys(c.prices ?? {}).length;
           return (
-            <button key={c.id} onClick={() => setEditing(structuredClone(c))} className="flex items-center gap-3 rounded-3xl border border-line bg-card p-4 text-left active:scale-[0.99] transition">
+            <button key={c.id} onClick={() => setEditing(structuredClone(c))} className="surface press flex items-center gap-3 rounded-3xl bg-card p-4 text-left">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-paper text-[10px] font-bold leading-none">
                 {routeOf(c.routeNo).driver.slice(0, 2)}
               </span>

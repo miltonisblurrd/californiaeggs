@@ -31,7 +31,7 @@ export default function Invoices() {
         <Notice tone="good">No gaps. Every audited invoice is entered exactly once.</Notice>
       ) : null}
 
-      <Group title="Audited, not in QuickBooks yet" list={c.notEntered} hint="On the inputter’s list. Old ones here were skipped." />
+      <Group title="Audited, not in QuickBooks yet" list={c.notEntered} hint="On Kelly’s list. Old ones here were skipped." />
       <Group title="Missing from the bag" list={c.missingBack} hint="Route is back but this invoice never came in." />
 
       {c.duplicates.length ? (

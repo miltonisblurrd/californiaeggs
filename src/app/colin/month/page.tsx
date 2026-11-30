@@ -57,6 +57,8 @@ export default function MonthEnd() {
           <Row left="Invoiced and delivered" sub={`${invs.length} invoices`} right={money(sales)} strong />
           <Row left="Cash" right={money(by("cash"))} />
           <Row left="Checks" right={money(by("check"))} />
+          <Row left="Money orders" right={money(by("money-order"))} />
+          <Row left="Zelle" sub="Straight to the bank" right={money(by("zelle"))} />
           <Row left="Charge" sub="Added to balances" right={money(by("charge"))} />
           <Row left="Collected on old balances" sub="R.O.A. and payments to Colin" right={money(collected)} />
           <Row left="Owed to you now" right={money(owed)} />

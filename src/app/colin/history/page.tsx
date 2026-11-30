@@ -5,10 +5,9 @@ import Link from "next/link";
 import { InvoicePaper } from "@/components/invoice-paper";
 import { Card, Page, Segments, Sheet, Tag, TextField } from "@/components/ui";
 import { customerOf, invoiceTotal, routeOf, routeSheet, statusLabel } from "@/lib/derive";
-import { day, money, time } from "@/lib/format";
+import { METHOD, day, money, time } from "@/lib/format";
 import { useDemo } from "@/lib/store";
 
-const METHOD = { cash: "Cash", check: "Check", charge: "Charge" };
 
 export default function History() {
   const s = useDemo();
@@ -51,7 +50,7 @@ export default function History() {
             const c = customerOf(s, i.customerId);
             const r = routeOf(s, i.routeId);
             return (
-              <button key={i.number} onClick={() => setOpen(i.number)} className="flex items-center gap-3 rounded-3xl border border-line bg-card p-4 text-left active:scale-[0.99] transition">
+              <button key={i.number} onClick={() => setOpen(i.number)} className="surface press flex items-center gap-3 rounded-3xl bg-card p-4 text-left">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold">
                     #{i.number} · {c.name}

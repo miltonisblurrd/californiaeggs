@@ -1,4 +1,4 @@
-import type { DemoState, Invoice, Line, PayMethod, ProductId, Route } from "./types";
+import type { DemoState, Invoice, Line, Lot, PayMethod, ProductId, Route } from "./types";
 
 export function invoiceTotal(inv: Invoice, lines: Line[] = inv.lines) {
   return lines.reduce((s, l) => s + l.boxes * (inv.prices[l.productId] ?? 0), 0);
@@ -40,11 +40,22 @@ export function lotsFor(s: DemoState, productId: ProductId) {
     .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
 }
 
+export function lastCost(s: DemoState, productId: ProductId, vendorId?: string) {
+  const priced = s.lots.filter((l) => l.productId === productId && l.cost !== undefined);
+  const same = priced.filter((l) => l.vendorId === vendorId).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  const any = priced.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  return same?.cost ?? any?.cost ?? Math.round((s.products.find((p) => p.id === productId)?.price ?? 0) * 0.8 * 20) / 20;
+}
+
+export function lotCost(s: DemoState, lot: Lot) {
+  return lot.cost ?? lastCost(s, lot.productId, lot.vendorId);
+}
+
 export function coolerRows(s: DemoState) {
   return s.products.map((p) => {
     const lots = lotsFor(s, p.id);
     const boxes = lots.reduce((n, l) => n + l.boxes, 0);
-    const dollars = lots.reduce((n, l) => n + l.boxes * l.cost, 0);
+    const dollars = lots.reduce((n, l) => n + l.boxes * lotCost(s, l), 0);
     return {
       product: p,
       lots,
@@ -52,6 +63,36 @@ export function coolerRows(s: DemoState) {
       dollars,
       avgCost: boxes ? dollars / boxes : 0,
       vendors: new Set(lots.map((l) => l.vendorId)).size,
+      unpriced: lots.filter((l) => l.cost === undefined).reduce((n, l) => n + l.boxes, 0),
+    };
+  });
+}
+
+export function unpricedDeliveries(s: DemoState) {
+  return s.moves.filter((m) => m.kind === "receive" && m.cost === undefined).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export function incomingOpen(s: DemoState) {
+  return s.incoming.filter((o) => !o.receivedAt).sort((a, b) => a.due.localeCompare(b.due));
+}
+
+export function billOpen(s: DemoState, billId: string) {
+  return !s.bills.find((b) => b.id === billId)?.checkId;
+}
+
+export function vendorPayables(s: DemoState) {
+  return s.vendors.map((v) => {
+    const bills = s.bills.filter((b) => b.vendorId === v.id);
+    const open = bills.filter((b) => !b.checkId);
+    const checks = s.checks.filter((c) => c.vendorId === v.id);
+    const pending = checks.filter((c) => !c.cashedAt);
+    return {
+      vendor: v,
+      open,
+      openAmount: open.reduce((n, b) => n + b.amount, 0),
+      pending,
+      pendingAmount: pending.reduce((n, c) => n + c.amount, 0),
+      cashed: checks.filter((c) => c.cashedAt),
     };
   });
 }
@@ -138,7 +179,8 @@ export function routeSheet(s: DemoState, routeId: string) {
     cheeseIn,
     cheeseSold: cheeseOut - cheeseIn,
     expiredIn,
-    checks: { count: by("check").length, amount: sum(by("check")) },
+    checks: { count: by("check").length + by("money-order").length, amount: sum(by("check")) + sum(by("money-order")) },
+    zelle: { count: by("zelle").length, amount: sum(by("zelle")) },
     cash: { count: by("cash").length, amount: sum(by("cash")) },
     charge: { count: by("charge").length, amount: sum(by("charge")) },
     voids: invs.filter((i) => i.status === "void").length,

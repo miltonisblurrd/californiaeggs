@@ -5,11 +5,10 @@ import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { Bar, Card, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
 import { addDays, customerOf, invoiceTotal, productName, routeInvoices, routeTally, statusLabel, weekday } from "@/lib/derive";
-import { day, money } from "@/lib/format";
+import { METHOD, day, money } from "@/lib/format";
 import { actions, useDemo } from "@/lib/store";
 import type { Route } from "@/lib/types";
 
-const METHOD = { cash: "Cash", check: "Check", charge: "Charge" };
 
 function driverStatus(status: Route["status"]) {
   if (status === "ready") return "Drop offs";
@@ -101,7 +100,7 @@ export default function MyRoute() {
                 const c = customerOf(s, inv.customerId);
                 const canOpen = dayRoute.status === "out" || inv.status !== "open";
                 const body = (
-                  <div className={cx("flex items-center gap-3 rounded-3xl border border-line bg-card p-4", inv.status !== "open" && "bg-card/60")}>
+                  <div className={cx("surface flex items-center gap-3 rounded-3xl bg-card p-4", inv.status !== "open" && "bg-card/60")}>
                     <span
                       className={cx(
                         "grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold",
@@ -130,7 +129,7 @@ export default function MyRoute() {
                   </div>
                 );
                 return canOpen ? (
-                  <Link key={inv.number} href={`/driver/stop/${inv.number}`} className="active:scale-[0.99] transition">
+                  <Link key={inv.number} href={`/driver/stop/${inv.number}`} className="press block">
                     {body}
                   </Link>
                 ) : (

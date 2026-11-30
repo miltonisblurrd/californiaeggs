@@ -5,10 +5,9 @@ import { useParams } from "next/navigation";
 import { RouteSheetCard } from "@/components/route-sheet";
 import { Card, Label, Notice } from "@/components/ui";
 import { customerOf, routeInvoices, statusLabel } from "@/lib/derive";
-import { day, money } from "@/lib/format";
+import { METHOD, day, money } from "@/lib/format";
 import { useDemo } from "@/lib/store";
 
-const METHOD = { cash: "Cash", check: "Check", charge: "Charge" };
 
 export default function RouteRecord() {
   const { id } = useParams<{ id: string }>();

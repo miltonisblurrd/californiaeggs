@@ -11,6 +11,7 @@ const FINISHED = ["back", "checkedIn", "audited", "entered"];
 
 const GROUPS = [
   { title: "Owner Operations", keys: ["colin"] },
+  { title: "Vendors and Payables", keys: ["laura"] },
   { title: "Sales", keys: ["alma"] },
   { title: "Warehouse", keys: ["warehouse"] },
 ];
@@ -53,7 +54,7 @@ export default function Home() {
               key={name}
               href="/driver"
               onClick={() => next && actions.pickDriverRoute(next.id)}
-              className="col-span-2 block rounded-3xl border border-line bg-card p-4 active:scale-[0.99] transition"
+              className="surface press col-span-2 block rounded-3xl bg-card p-4"
             >
               <p className="text-lg font-bold">{name}</p>
               <p className="mt-2 text-sm text-muted">Last drop off {last ? day(last.date) : "—"}</p>

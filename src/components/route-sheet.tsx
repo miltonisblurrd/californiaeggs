@@ -14,7 +14,7 @@ export function RouteSheetCard({ routeId, roa, showNumber = true }: { routeId: s
   const roaPayments = s.payments.filter((p) => p.routeId === routeId);
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-card">
+    <div className="surface overflow-hidden rounded-3xl bg-card">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <p className="font-serif text-lg font-bold italic">Cal Egg X · Route sheet</p>
         {showNumber ? <p className="text-sm font-semibold">#{route.number}</p> : null}
@@ -39,8 +39,9 @@ export function RouteSheetCard({ routeId, roa, showNumber = true }: { routeId: s
         </div>
         {(
           [
-            ["Checks", sheet.checks],
+            ["Checks / M.O.", sheet.checks],
             ["Cash", sheet.cash],
+            ["Zelle", sheet.zelle],
             ["Charge", sheet.charge],
           ] as const
         ).map(([name, v]) => (
@@ -68,7 +69,7 @@ export function RouteSheetCard({ routeId, roa, showNumber = true }: { routeId: s
       <div className="flex items-end justify-between border-t border-line bg-paper px-4 py-3">
         <div className="text-xs text-muted">
           <p>Sales {money(sheet.sales)}</p>
-          <p>Charge is billed, not in the bag</p>
+          <p>Zelle and charge aren’t in the bag</p>
         </div>
         <div className="text-right">
           <p className="text-[11px] uppercase tracking-wide text-muted">In the bag</p>

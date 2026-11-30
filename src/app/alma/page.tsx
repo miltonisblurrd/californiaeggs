@@ -63,12 +63,12 @@ export default function CallSheet() {
         <Card>
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">
-              {called} of {toCall.length} called
+              {called} of {toCall.length} orders ready
             </p>
             <p className="text-sm text-muted">{orders.length - toCall.length} standing orders already filled</p>
           </div>
           <div className="mt-2">
-            <Bar value={called} max={toCall.length} label="Customers called" tone={called === toCall.length ? "good" : "ink"} />
+            <Bar value={called} max={toCall.length} label="Orders ready" tone={called === toCall.length ? "good" : "ink"} />
           </div>
         </Card>
       ) : (
@@ -203,7 +203,7 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
             {order.extra ? <Tag tone="yolk">Off-day</Tag> : null}
             {c.standing && !order.extra ? <Tag>Standing</Tag> : null}
             {owes ? <Tag tone="warn">Still Owes Balance</Tag> : null}
-            {outcome ? <Tag>{outcome}</Tag> : isCallNeeded && order.called ? <Tag tone="good">Called</Tag> : null}
+            {outcome ? <Tag>{outcome}</Tag> : isCallNeeded && order.called ? <Tag tone="good">Ready</Tag> : null}
           </div>
           {editable ? (
             <Menu>
@@ -214,7 +214,7 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
               >
                 ⋯
               </MenuTrigger>
-              <MenuContent className="min-w-56 rounded-2xl border border-line bg-card p-1.5 shadow-lg">
+              <MenuContent className="overlay-surface min-w-56 overflow-auto rounded-[18px] bg-card p-1.5">
                 <MenuItem
                   disabled={!order.lines[0] && !order.swap}
                   onClick={() => actions.setSwap(order.routeId, c.id, order.swap ? null : order.lines[0].productId)}

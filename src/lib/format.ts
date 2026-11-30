@@ -24,6 +24,8 @@ export function when(at: string, today: string) {
   return at.slice(0, 10) === today ? time(at) : `${day(at)}, ${time(at)}`;
 }
 
+export const METHOD = { cash: "Cash", check: "Check", "money-order": "Money order", zelle: "Zelle", charge: "Charge" } as const;
+
 export function boxes(n: number) {
   return `${n} ${Math.abs(n) === 1 ? "box" : "boxes"}`;
 }

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { MoveTimeline } from "@/components/moves";
-import { Big, Card, Label, Page, Sheet, Tag, cx } from "@/components/ui";
-import { coolerRows, coolerTotals, vendorName } from "@/lib/derive";
+import { Big, Card, Label, Page, Row, Sheet, Tag, cx } from "@/components/ui";
+import { coolerRows, coolerTotals, incomingOpen, lotCost, productName, vendorName } from "@/lib/derive";
 import { day, money } from "@/lib/format";
 import { useDemo } from "@/lib/store";
 
@@ -17,6 +17,8 @@ export default function CoolerPage() {
   const totals = coolerTotals(s);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = rows.find((r) => r.product.id === openId);
+  const unpriced = rows.reduce((n, r) => n + r.unpriced, 0);
+  const incoming = incomingOpen(s);
 
   return (
     <Page
@@ -29,7 +31,28 @@ export default function CoolerPage() {
           <Big value={totals.eggBoxes.toLocaleString()} label="Boxes of eggs" />
           <Big value={totals.cheese} label="Cheese" />
         </div>
+        {unpriced ? (
+          <p className="mt-3 border-t border-line/70 pt-3 text-xs text-muted">
+            {unpriced} boxes are waiting on Laura’s price. They count at the vendor’s last price until she adds it.
+          </p>
+        ) : null}
       </Card>
+
+      {incoming.length ? (
+        <Card>
+          <Label>On the way</Label>
+          <div className="mt-1">
+            {incoming.map((o) => (
+              <Row
+                key={o.id}
+                left={productName(s, o.productId)}
+                sub={`${vendorName(s, o.vendorId)} · ${o.due === s.today ? "today" : day(o.due)}`}
+                right={<span className="font-semibold">{o.boxes}</span>}
+              />
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       <Tabs defaultValue="products">
         <TabsList aria-label="Cooler views" className="flex gap-1 rounded-2xl bg-line/60 p-1">
@@ -76,7 +99,7 @@ export default function CoolerPage() {
 
         <TabsPanel value="history" className="mt-3">
           <Card>
-            <MoveTimeline s={s} moves={s.moves} label="Cooler history" />
+            <MoveTimeline s={s} moves={s.moves} label="Cooler history" showCost />
           </Card>
         </TabsPanel>
       </Tabs>
@@ -100,12 +123,12 @@ export default function CoolerPage() {
                           {vendorName(s, lot.vendorId)} {i === 0 ? <Tag tone="yolk">Goes out next</Tag> : null}
                         </p>
                         <p className="text-xs text-muted">
-                          {money(lot.cost)} a box · received {day(lot.receivedAt)}
+                          {lot.cost === undefined ? `Waiting on Laura · about ${money(lotCost(s, lot))}` : `${money(lot.cost)} a box`} · received {day(lot.receivedAt)}
                         </p>
                       </div>
                       <div className="text-right">
                         <p className="text-lg font-bold tabular-nums">{lot.boxes}</p>
-                        <p className="text-xs text-muted tabular-nums">{money(lot.boxes * lot.cost)}</p>
+                        <p className="text-xs text-muted tabular-nums">{money(lot.boxes * lotCost(s, lot))}</p>
                       </div>
                     </div>
                   ))}
@@ -116,14 +139,14 @@ export default function CoolerPage() {
             </div>
             {open.lots.length > 1 ? (
               <p className="rounded-2xl bg-yolk/15 px-4 py-3 text-sm">
-                You paid between {money(Math.min(...open.lots.map((l) => l.cost)))} and {money(Math.max(...open.lots.map((l) => l.cost)))} a box. Average{" "}
+                You paid between {money(Math.min(...open.lots.map((l) => lotCost(s, l))))} and {money(Math.max(...open.lots.map((l) => lotCost(s, l))))} a box. Average{" "}
                 <strong>{money(open.avgCost)}</strong>. Selling at {money(open.product.price)} leaves about {money(open.product.price - open.avgCost)} a box.
               </p>
             ) : null}
             <div>
               <Label>History</Label>
               <div className="mt-3">
-                <MoveTimeline s={s} moves={s.moves.filter((m) => m.productId === open.product.id)} label={`${open.product.name} history`} />
+                <MoveTimeline s={s} moves={s.moves.filter((m) => m.productId === open.product.id)} label={`${open.product.name} history`} showCost />
               </div>
             </div>
           </div>

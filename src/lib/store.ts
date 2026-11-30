@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { buildSeed, PEOPLE, SCHEDULE, STATE_VERSION } from "./data";
-import { invoiceTotal, lotsFor, nextServiceDay, onHand, routeInvoices, routeOrders, routeReturns, routeTally, weekday } from "./derive";
+import { invoiceTotal, lastCost, lotCost, lotsFor, nextServiceDay, onHand, routeInvoices, routeOrders, routeReturns, routeTally, weekday } from "./derive";
 import type { Customer, DemoState, Line, PayMethod, ProductId } from "./types";
 
 const KEY = "cal-egg-x-prototype";
@@ -106,7 +106,7 @@ function takeOldest(s: DemoState, productId: ProductId, boxes: number) {
     const n = Math.min(real.boxes, left);
     real.boxes -= n;
     left -= n;
-    taken.push({ vendorId: real.vendorId, boxes: n, cost: real.cost });
+    taken.push({ vendorId: real.vendorId, boxes: n, cost: lotCost(s, real) });
   }
   s.lots = s.lots.filter((l) => l.boxes > 0);
   return { taken, short: left };
@@ -119,14 +119,13 @@ function putBack(s: DemoState, productId: ProductId, boxes: number) {
     s.lots.find((l) => l.id === target.id)!.boxes += boxes;
     return target.vendorId;
   }
-  const price = s.products.find((p) => p.id === productId)!.price;
   const vendorId = s.vendors[0].id;
   s.lots.push({
     id: `lot-${productId}-${Date.now().toString(36)}`,
     productId,
     vendorId,
     boxes,
-    cost: Math.round(price * 0.8 * 20) / 20,
+    cost: lastCost(s, productId, vendorId),
     receivedAt: nowAt(s),
   });
   return vendorId;
@@ -488,28 +487,90 @@ export const actions = {
     });
   },
 
-  receive(input: { productId: ProductId; vendorId: string; boxes: number; cost: number }) {
+  receive(input: { productId: ProductId; vendorId: string; boxes: number; incomingId?: string }) {
     update((s) => {
       const at = nowAt(s);
+      const id = moveId();
+      const order = s.incoming.find((o) => o.id === input.incomingId);
+      if (order) order.receivedAt = at;
       s.lots.push({
         id: `lot-${input.productId}-${Date.now().toString(36)}`,
         productId: input.productId,
         vendorId: input.vendorId,
         boxes: input.boxes,
-        cost: input.cost,
         receivedAt: at,
+        moveId: id,
       });
       s.moves.push({
-        id: moveId(),
+        id,
         at,
         kind: "receive",
         productId: input.productId,
         vendorId: input.vendorId,
         boxes: input.boxes,
-        cost: input.cost,
         who: PEOPLE.alejandro,
-        note: `$${input.cost.toFixed(2)} a box`,
+        note: order && order.boxes !== input.boxes ? `Ordered ${order.boxes}, ${input.boxes} came in` : order ? "Expected order" : undefined,
       });
+    });
+  },
+
+  priceDelivery(id: string, cost: number) {
+    update((s) => {
+      const move = s.moves.find((m) => m.id === id)!;
+      move.cost = cost;
+      s.lots.filter((l) => l.moveId === id).forEach((l) => (l.cost = cost));
+      s.bills.push({
+        id: `bill-${Date.now().toString(36)}`,
+        vendorId: move.vendorId!,
+        date: move.at.slice(0, 10),
+        amount: Math.round(move.boxes * cost * 100) / 100,
+        moveIds: [id],
+      });
+    });
+  },
+
+  addIncoming(input: { vendorId: string; productId: ProductId; boxes: number; due: string }) {
+    update((s) => {
+      s.incoming.push({ id: `in-${Date.now().toString(36)}`, ...input });
+    });
+  },
+
+  writeCheck(input: { vendorId: string; number: string; billIds: string[] }) {
+    update((s) => {
+      const id = `chk-${Date.now().toString(36)}`;
+      const bills = s.bills.filter((b) => input.billIds.includes(b.id));
+      bills.forEach((b) => (b.checkId = id));
+      s.checks.push({
+        id,
+        vendorId: input.vendorId,
+        number: input.number,
+        amount: Math.round(bills.reduce((n, b) => n + b.amount, 0) * 100) / 100,
+        written: nowAt(s),
+        billIds: input.billIds,
+      });
+    });
+  },
+
+  makeDeposit(routeIds: string[]) {
+    update((s) => {
+      const audits = s.audits.filter((a) => routeIds.includes(a.routeId));
+      s.deposits.push({
+        id: `dep-${Date.now().toString(36)}`,
+        date: s.today,
+        bags: routeIds.map((id) => {
+          const r = s.routes.find((x) => x.id === id)!;
+          return { routeId: id, driver: r.driver, date: r.date };
+        }),
+        cash: audits.reduce((n, a) => n + a.cash, 0),
+        checkCount: audits.reduce((n, a) => n + a.checks, 0),
+        checkAmount: audits.reduce((n, a) => n + a.checkAmount, 0),
+      });
+    });
+  },
+
+  markCashed(id: string, cashed: boolean) {
+    update((s) => {
+      s.checks.find((c) => c.id === id)!.cashedAt = cashed ? nowAt(s) : undefined;
     });
   },
 

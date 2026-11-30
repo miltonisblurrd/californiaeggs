@@ -110,7 +110,7 @@ function Past({ past }: { past: Count[] }) {
     <section className="flex flex-col gap-2">
       <Label>Approved</Label>
       {past.map((c) => (
-        <button key={c.id} onClick={() => setOpenId(c.id)} className="rounded-3xl border border-line bg-card p-4 text-left active:scale-[0.99] transition">
+        <button key={c.id} onClick={() => setOpenId(c.id)} className="surface press rounded-3xl bg-card p-4 text-left">
           <p className="text-sm">
             {c.by} counted {when(c.at, s.today)} · approved {c.approvedAt ? when(c.approvedAt, s.today) : ""}
           </p>

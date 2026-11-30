@@ -33,7 +33,7 @@ export default function Audit() {
               <Card key={r.id}>
                 <div className="flex items-center justify-between">
                   <p className="font-semibold">
-                    Route {r.number} · {r.driver} · {day(r.date)}
+                    {r.driver} · {day(r.date)}
                   </p>
                   <Tag tone={Math.abs(diff) < 0.01 ? "good" : "bad"}>{Math.abs(diff) < 0.01 ? "Matched" : `${diff > 0 ? "+" : ""}${money(diff)}`}</Tag>
                 </div>
@@ -69,15 +69,15 @@ function BagCard({ route }: { route: Route }) {
 
   async function finish() {
     const yes = await confirm({
-      title: `Close out route ${route.number}?`,
+      title: `Close out ${route.driver}'s bag?`,
       description: matched
-        ? `Bag matches the sheet at ${money(expected)}. The inputter can enter it.`
+        ? `Bag matches the sheet at ${money(expected)}. Kelly can enter it.`
         : `Bag is ${diff > 0 ? "over" : "short"} by ${money(Math.abs(diff))}.${note ? "" : " Add a note so you remember why."}`,
       confirmLabel: "Mark audited",
     });
     if (!yes) return;
     actions.auditRoute(route.id, { cash: cash ?? 0, checks: checks ?? 0, checkAmount: checkAmount ?? 0, note: note.trim() });
-    toast(`Route ${route.number} audited`, { description: "It’s on the inputter’s list now." });
+    toast(`${route.driver}'s bag audited`, { description: "It’s on Kelly’s list now. Add it to a deposit when you go to the bank." });
   }
 
   return (
@@ -85,7 +85,7 @@ function BagCard({ route }: { route: Route }) {
       <button className="flex w-full items-start justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <div>
           <p className="text-lg font-bold">
-            Route {route.number} · {route.driver}
+            {route.driver} · {day(route.date)}
           </p>
           <p className="text-sm text-muted">
             {day(route.date)} · {sheet.invoicesIn} invoices · {statusLabel(route.status)}
@@ -101,7 +101,7 @@ function BagCard({ route }: { route: Route }) {
         <div className="mt-4 flex flex-col gap-4">
           <div>
             <Row left="Cash" sub={`${sheet.cash.count} stops`} right={money(sheet.cash.amount)} />
-            <Row left="Checks" sub={`${sheet.checks.count} ${sheet.checks.count === 1 ? "check" : "checks"}`} right={money(sheet.checks.amount)} />
+            <Row left="Checks and money orders" sub={`${sheet.checks.count} in the bag`} right={money(sheet.checks.amount)} />
             <Row left="R.O.A." sub={`${route.roa?.count ?? 0} payments`} right={money(roa)} />
             <Row left="Charge" sub="Billed later" right={money(sheet.charge.amount)} />
             <Row left="Eggs sold" sub={`${sheet.eggsOut} out, ${sheet.eggsIn} back`} right={`${sheet.eggsSold} boxes`} strong />

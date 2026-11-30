@@ -58,7 +58,7 @@ export default function RouteBag() {
 
       {route.status === "out" ? (
         <>
-          <section className="flex flex-col gap-3 rounded-3xl border border-line bg-card p-4">
+          <section className="surface flex flex-col gap-3 rounded-3xl bg-card p-4">
             <Label>R.O.A. · old balances paid today</Label>
             {roaList.map((p) => (
               <div key={p.customerId} className="flex items-center justify-between gap-3 border-b border-line/70 pb-2">

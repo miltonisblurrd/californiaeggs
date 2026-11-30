@@ -17,11 +17,40 @@ export type Lot = {
   productId: ProductId;
   vendorId: VendorId;
   boxes: number;
-  cost: number;
+  cost?: number;
   receivedAt: string;
+  moveId?: string;
 };
 
-export type PayMethod = "cash" | "check" | "charge";
+export type Incoming = {
+  id: string;
+  vendorId: VendorId;
+  productId: ProductId;
+  boxes: number;
+  due: string;
+  receivedAt?: string;
+};
+
+export type Bill = {
+  id: string;
+  vendorId: VendorId;
+  date: string;
+  amount: number;
+  moveIds: string[];
+  checkId?: string;
+};
+
+export type VendorCheck = {
+  id: string;
+  vendorId: VendorId;
+  number: string;
+  amount: number;
+  written: string;
+  cashedAt?: string;
+  billIds: string[];
+};
+
+export type PayMethod = "cash" | "check" | "charge" | "zelle" | "money-order";
 
 export type Customer = {
   id: CustomerId;
@@ -145,6 +174,15 @@ export type Audit = {
   at: string;
 };
 
+export type Deposit = {
+  id: string;
+  date: string;
+  bags: { routeId: string; driver: string; date: string }[];
+  cash: number;
+  checkCount: number;
+  checkAmount: number;
+};
+
 export type DemoState = {
   version: number;
   today: string;
@@ -159,6 +197,10 @@ export type DemoState = {
   counts: Count[];
   audits: Audit[];
   payments: Payment[];
+  incoming: Incoming[];
+  bills: Bill[];
+  checks: VendorCheck[];
+  deposits: Deposit[];
   nextInvoice: number;
   driverRoute: RouteId;
   driverDate?: string;

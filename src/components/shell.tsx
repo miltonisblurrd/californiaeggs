@@ -13,7 +13,7 @@ import { dayRoutes, nextServiceDay } from "@/lib/derive";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { cx } from "./ui";
 
-export type SeatKey = "colin" | "alma" | "warehouse" | "driver" | "inputter";
+export type SeatKey = "colin" | "laura" | "alma" | "warehouse" | "driver" | "inputter";
 
 export const SEATS: { key: SeatKey; name: string; role: string; home: string; tabs: { href: string; label: string }[] }[] = [
   {
@@ -28,6 +28,17 @@ export const SEATS: { key: SeatKey; name: string; role: string; home: string; ta
       { href: "/colin/invoices", label: "Invoices" },
       { href: "/colin/owed", label: "Owed" },
       { href: "/colin/friday", label: "Count" },
+    ],
+  },
+  {
+    key: "laura",
+    name: "Laura",
+    role: "Vendor prices and payables",
+    home: "/laura",
+    tabs: [
+      { href: "/laura", label: "Prices" },
+      { href: "/laura/incoming", label: "Incoming" },
+      { href: "/laura/payables", label: "Payables" },
     ],
   },
   {
@@ -66,7 +77,7 @@ export const SEATS: { key: SeatKey; name: string; role: string; home: string; ta
   },
   {
     key: "inputter",
-    name: "Inputter",
+    name: "Kelly",
     role: "QuickBooks entry",
     home: "/inputter",
     tabs: [{ href: "/inputter", label: "Enter in QuickBooks" }],
@@ -98,10 +109,10 @@ function ColinRange() {
       value={value}
       onValueChange={(v) => v && actions.pickColinRange(v)}
     >
-      <SelectTrigger className="inline-flex h-10 max-w-[11rem] items-center gap-2 rounded-2xl border border-line bg-card px-3 text-sm font-semibold">
+      <SelectTrigger className="press surface inline-flex h-10 max-w-[11rem] items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-72 min-w-48 overflow-auto rounded-2xl border border-line bg-card p-1 shadow-lg">
+      <SelectContent className="overlay-surface max-h-72 min-w-48 overflow-auto rounded-[18px] bg-card p-1.5">
         {dates.map((d) => (
           <SelectItem key={d} value={d} className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
             {day(d)}
@@ -128,10 +139,10 @@ function DriverDate() {
       value={value}
       onValueChange={(v) => v && actions.pickDriverDate(v)}
     >
-      <SelectTrigger className="inline-flex h-10 items-center gap-2 rounded-2xl border border-line bg-card px-3 text-sm font-semibold">
+      <SelectTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-72 min-w-44 overflow-auto rounded-2xl border border-line bg-card p-1 shadow-lg">
+      <SelectContent className="overlay-surface max-h-72 min-w-44 overflow-auto rounded-[18px] bg-card p-1.5">
         <SelectItem value="week" className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
           This week
         </SelectItem>
@@ -155,10 +166,10 @@ function AlmaDate() {
       value={value}
       onValueChange={(v) => v && actions.pickAlmaDate(v)}
     >
-      <SelectTrigger className="inline-flex h-10 items-center gap-2 rounded-2xl border border-line bg-card px-3 text-sm font-semibold">
+      <SelectTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent className="max-h-72 min-w-44 overflow-auto rounded-2xl border border-line bg-card p-1 shadow-lg">
+      <SelectContent className="overlay-surface max-h-72 min-w-44 overflow-auto rounded-[18px] bg-card p-1.5">
         {dates.map((d) => (
           <SelectItem key={d} value={d} className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
             {day(d)}
@@ -264,13 +275,13 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
             {path.startsWith("/alma") || path.startsWith("/driver") || path.startsWith("/colin") ? null : <span className="text-sm font-medium text-ink">{day(s.today)}</span>}
           </Link>
-          {path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path.startsWith("/warehouse") || path.startsWith("/inputter") ? null : (
+          {path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path.startsWith("/warehouse") || path.startsWith("/inputter") || path.startsWith("/laura") ? null : (
           <Menu>
-            <MenuTrigger className="inline-flex h-10 items-center gap-2 rounded-2xl border border-line bg-card px-3 text-sm font-semibold">
+            <MenuTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
               {seat ? seat.name : "Choose seat"}
               <span aria-hidden className="text-muted">▾</span>
             </MenuTrigger>
-            <MenuContent className="min-w-56 rounded-2xl border border-line bg-card p-1.5 shadow-lg">
+            <MenuContent className="overlay-surface min-w-56 overflow-auto rounded-[18px] bg-card p-1.5">
               {SEATS.map((st) => (
                 <MenuItem
                   key={st.key}

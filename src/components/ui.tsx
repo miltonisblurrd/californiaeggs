@@ -34,13 +34,13 @@ export function cx(...parts: (string | false | null | undefined)[]) {
 
 export const btn = {
   primary:
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-ink px-5 text-[15px] font-semibold text-paper active:scale-[0.98] disabled:opacity-40 transition",
+    "press inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-ink px-5 text-[15px] font-semibold text-paper disabled:opacity-40",
   secondary:
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-card px-5 text-[15px] font-semibold text-ink active:scale-[0.98] disabled:opacity-40 transition",
+    "press surface inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-card px-5 text-[15px] font-semibold text-ink disabled:opacity-40",
   ghost:
-    "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted hover:bg-line/50 active:scale-[0.98] transition",
+    "press inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted hover:bg-line/50 disabled:opacity-40",
   danger:
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-bad/30 bg-card px-5 text-[15px] font-semibold text-bad active:scale-[0.98] transition",
+    "press inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-bad/30 bg-card px-5 text-[15px] font-semibold text-bad disabled:opacity-40",
 };
 
 export function Page({ title, sub, action, children }: { title: string; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
@@ -59,7 +59,7 @@ export function Page({ title, sub, action, children }: { title: string; sub?: Re
 }
 
 export function Card({ children, className, href }: { children: ReactNode; className?: string; href?: string }) {
-  const cls = cx("rounded-3xl border border-line bg-card p-4", href && "block active:scale-[0.99] transition", className);
+  const cls = cx("surface rounded-3xl bg-card p-4", href && "press block", className);
   return href ? (
     <Link href={href} className={cls}>
       {children}
@@ -241,7 +241,7 @@ export function Choose<T extends string>({
         <SelectTrigger className="flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-card px-4 text-left text-[16px] data-placeholder:text-muted">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent className="max-h-(--available-height) min-w-(--anchor-width) overflow-auto rounded-2xl border border-line bg-card p-1 shadow-lg">
+        <SelectContent className="overlay-surface max-h-(--available-height) min-w-(--anchor-width) overflow-auto rounded-[18px] bg-card p-1.5">
           {options.map((o) => (
             <SelectItem
               key={o.value}
@@ -346,7 +346,7 @@ export function Sheet({
           </div>
           <DrawerClose className={btn.ghost}>Close</DrawerClose>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 pt-4">{children}</div>
       </DrawerContent>
     </Drawer>
   );
@@ -370,7 +370,7 @@ export function CautionSheet({
   return (
     <Drawer open={open} onOpenChange={onOpenChange} side="bottom">
       <DrawerBackdrop className="bg-black/35" />
-      <DrawerContent className="sheet-up mx-auto flex w-full max-w-xl flex-col gap-4 rounded-t-[28px] border-t border-amber-200 bg-amber-50 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2.5">
+      <DrawerContent className="sheet-up mx-auto flex w-full max-w-xl flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-amber-200 bg-amber-50 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2.5">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-amber-200" aria-hidden />
         <div>
           <DrawerTitle className="text-xl font-bold tracking-tight">{title}</DrawerTitle>

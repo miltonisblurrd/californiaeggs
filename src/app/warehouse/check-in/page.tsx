@@ -107,13 +107,13 @@ function WaitingRoute({ routeId }: { routeId: string }) {
   async function checkIn() {
     const good = returns.filter((x) => x.why !== "expired").reduce((n, x) => n + x.boxes, 0);
     const yes = await confirm({
-      title: `Check in route ${r.number}?`,
+      title: `Check in ${r.driver}'s truck?`,
       description: good ? `${good} ${good === 1 ? "box goes" : "boxes go"} back in the cooler.` : "Nothing goes back in the cooler.",
       confirmLabel: "Check in",
     });
     if (!yes) return;
     actions.checkIn(r.id, signature);
-    toast(`Route ${r.number} checked in`, { description: good ? `${good} back in the cooler.` : "Signed." });
+    toast(`${r.driver}'s truck checked in`, { description: good ? `${good} back in the cooler.` : "Signed." });
   }
 
   return (

@@ -10,7 +10,7 @@ import {
   TimelineTitle,
 } from "@ui-sdk/react/timeline";
 import { productName, vendorName } from "@/lib/derive";
-import { day, when } from "@/lib/format";
+import { day, money, when } from "@/lib/format";
 import type { DemoState, Move } from "@/lib/types";
 import { cx } from "./ui";
 
@@ -29,7 +29,7 @@ function moveNote(s: DemoState, m: Move) {
   return (m.note ?? "").replace(/routes?\s+\d+(?:\s*,\s*\d+)*/gi, whenDate);
 }
 
-export function MoveTimeline({ s, moves, label }: { s: DemoState; moves: Move[]; label: string }) {
+export function MoveTimeline({ s, moves, label, showCost }: { s: DemoState; moves: Move[]; label: string; showCost?: boolean }) {
   const list = [...moves].sort((a, b) => b.at.localeCompare(a.at));
   if (!list.length) return <p className="text-sm text-muted">No moves yet.</p>;
   return (
@@ -53,6 +53,7 @@ export function MoveTimeline({ s, moves, label }: { s: DemoState; moves: Move[];
               {m.who}
               {m.vendorId ? ` · ${vendorName(s, m.vendorId)}` : ""}
               {moveNote(s, m) ? ` · ${moveNote(s, m)}` : ""}
+              {showCost && m.kind === "receive" ? (m.cost === undefined ? " · Laura hasn’t priced it" : ` · ${money(m.cost)} a box`) : ""}
             </TimelineDescription>
             <TimelineTime dateTime={m.at} className="text-xs text-muted">
               {when(m.at, s.today)}

@@ -14,7 +14,7 @@ import type {
 } from "./types";
 import { routeSheet } from "./derive";
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export const TODAY = "2026-11-17";
 export const YESTERDAY = "2026-11-16";
@@ -59,13 +59,15 @@ export const VENDORS: Vendor[] = [
   { id: "hilltop", name: "Hilltop Farms" },
   { id: "valley", name: "Valley Ranch" },
   { id: "sunrise", name: "Sunrise Poultry" },
+  { id: "flugy", name: "Flugy" },
 ];
 
 export const PEOPLE = {
   colin: "Colin",
   alma: "Alma",
   alejandro: "Alejandro",
-  inputter: "Inputter",
+  laura: "Laura",
+  inputter: "Kelly",
 };
 
 export const DRIVERS = ["Junior", "Ruben", "Luis", "Manny", "Ernesto"];
@@ -91,11 +93,15 @@ const FRIDAY_SHEET: Record<string, number> = {
   cheese: 24,
 };
 
-const SPLITS: Record<string, { vendorId: string; boxes: number; cost: number; receivedAt: string }[]> = {
+const SPLITS: Record<string, { vendorId: string; boxes: number; cost?: number; receivedAt: string; moveId?: string }[]> = {
   "large-loose": [
     { vendorId: "hilltop", boxes: 20, cost: 11.4, receivedAt: "2026-11-10T09:15:00" },
     { vendorId: "valley", boxes: 15, cost: 12.2, receivedAt: "2026-11-12T10:05:00" },
-    { vendorId: "sunrise", boxes: 10, cost: 12.95, receivedAt: "2026-11-16T10:40:00" },
+    { vendorId: "sunrise", boxes: 10, receivedAt: "2026-11-16T10:40:00", moveId: "m-6" },
+  ],
+  "xl-loose": [
+    { vendorId: "valley", boxes: 45, cost: 13.2, receivedAt: "2026-11-12T08:15:00" },
+    { vendorId: "flugy", boxes: 30, receivedAt: `${TODAY}T04:50:00`, moveId: "m-9" },
   ],
   "medium-loose": [
     { vendorId: "valley", boxes: 249, cost: 9.3, receivedAt: "2026-11-11T08:50:00" },
@@ -278,6 +284,9 @@ const OPENING: Record<string, { amount: number; since: string; tally?: boolean }
   "Rialto Carniceria": { amount: 1180, since: "2026-08-30" },
   "Waterman Market": { amount: 260, since: "2026-10-26" },
   "Oak Glen Diner": { amount: 96, since: "2026-11-09" },
+  "Panaderia La Reina": { amount: 1240, since: "2025-09-15" },
+  "Mt. Vernon Market": { amount: 318, since: "2026-04-22" },
+  "Arrowhead Market": { amount: 455, since: "2026-08-04" },
 };
 
 const ROUTE_META: { number: number; date: string; driver: string; status: RouteStatus }[] = [
@@ -435,11 +444,12 @@ export function buildSeed(): DemoState {
 
   const moves: Move[] = [
     { id: "m-1", at: "2026-11-13T12:05:00", kind: "count", productId: "medium-loose", vendorId: "valley", boxes: -3, who: PEOPLE.colin, note: "Friday count approved. 3 boxes short." },
-    { id: "m-2", at: "2026-11-14T07:30:00", kind: "receive", productId: "medium-loose", vendorId: "hilltop", boxes: 400, who: PEOPLE.alejandro, note: "$9.85 a box" },
+    { id: "m-2", at: "2026-11-14T07:30:00", kind: "receive", productId: "medium-loose", vendorId: "hilltop", boxes: 400, cost: 9.85, who: PEOPLE.alejandro },
     { id: "m-3", at: "2026-11-14T09:10:00", kind: "pull", productId: "xl-ow", vendorId: "sunrise", boxes: -10, who: PEOPLE.colin, note: "Saturday pickup. No invoice." },
     { id: "m-4", at: "2026-11-16T05:30:00", kind: "load", productId: "medium-loose", vendorId: "valley", boxes: -91, who: PEOPLE.alejandro, routeId: "r1", note: "Routes 1, 2, 3" },
     { id: "m-5", at: "2026-11-16T05:30:00", kind: "load", productId: "xl-ow", vendorId: "sunrise", boxes: -17, who: PEOPLE.alejandro, note: "Routes 1, 2, 3" },
-    { id: "m-6", at: "2026-11-16T10:40:00", kind: "receive", productId: "large-loose", vendorId: "sunrise", boxes: 10, who: PEOPLE.alejandro, note: "$12.95 a box" },
+    { id: "m-6", at: "2026-11-16T10:40:00", kind: "receive", productId: "large-loose", vendorId: "sunrise", boxes: 10, who: PEOPLE.alejandro },
+    { id: "m-9", at: `${TODAY}T04:50:00`, kind: "receive", productId: "xl-loose", vendorId: "flugy", boxes: 30, who: PEOPLE.alejandro, note: "Expected order" },
     { id: "m-7", at: `${TODAY}T05:20:00`, kind: "load", productId: "medium-loose", vendorId: "valley", boxes: -57, who: PEOPLE.alejandro, routeId: "r6", note: "Route 6" },
     { id: "m-8", at: `${TODAY}T05:40:00`, kind: "load", productId: "medium-loose", vendorId: "valley", boxes: -38, who: PEOPLE.alejandro, routeId: "r7", note: "Route 7" },
   ];
@@ -458,6 +468,58 @@ export function buildSeed(): DemoState {
     counts: [],
     audits: [],
     payments,
+    incoming: [
+      { id: "in-0", vendorId: "flugy", productId: "xl-loose", boxes: 30, due: TODAY, receivedAt: `${TODAY}T04:50:00` },
+      { id: "in-1", vendorId: "valley", productId: "large-loose", boxes: 40, due: TODAY },
+      { id: "in-2", vendorId: "hilltop", productId: "medium-loose", boxes: 300, due: "2026-11-19" },
+      { id: "in-3", vendorId: "sunrise", productId: "xl-ow", boxes: 120, due: "2026-11-24" },
+      { id: "in-4", vendorId: "flugy", productId: "xl-loose", boxes: 300, due: "2026-12-02" },
+    ],
+    bills: [
+      { id: "bill-1", vendorId: "flugy", date: "2026-10-20", amount: 7480, moveIds: [], checkId: "chk-1" },
+      { id: "bill-2", vendorId: "flugy", date: "2026-10-27", amount: 6920, moveIds: [], checkId: "chk-2" },
+      { id: "bill-3", vendorId: "flugy", date: "2026-11-03", amount: 8150, moveIds: [], checkId: "chk-3" },
+      { id: "bill-4", vendorId: "flugy", date: "2026-11-10", amount: 7600, moveIds: [], checkId: "chk-4" },
+      { id: "bill-5", vendorId: "hilltop", date: "2026-11-13", amount: 1410, moveIds: [] },
+      { id: "bill-6", vendorId: "hilltop", date: "2026-11-14", amount: 3940, moveIds: ["m-2"] },
+      { id: "bill-7", vendorId: "valley", date: "2026-11-11", amount: 2315.7, moveIds: [], checkId: "chk-5" },
+      { id: "bill-8", vendorId: "valley", date: "2026-11-12", amount: 594, moveIds: [] },
+      { id: "bill-9", vendorId: "sunrise", date: "2026-11-09", amount: 856.8, moveIds: [], checkId: "chk-6" },
+    ],
+    checks: [
+      { id: "chk-1", vendorId: "flugy", number: "3301", amount: 7480, written: "2026-10-24T10:00:00", billIds: ["bill-1"] },
+      { id: "chk-2", vendorId: "flugy", number: "3312", amount: 6920, written: "2026-10-31T10:00:00", billIds: ["bill-2"] },
+      { id: "chk-3", vendorId: "flugy", number: "3324", amount: 8150, written: "2026-11-07T10:00:00", billIds: ["bill-3"] },
+      { id: "chk-4", vendorId: "flugy", number: "3336", amount: 7600, written: "2026-11-14T10:00:00", billIds: ["bill-4"] },
+      { id: "chk-5", vendorId: "valley", number: "3337", amount: 2315.7, written: "2026-11-14T10:05:00", cashedAt: "2026-11-16T09:00:00", billIds: ["bill-7"] },
+      { id: "chk-6", vendorId: "sunrise", number: "3338", amount: 856.8, written: "2026-11-14T10:10:00", billIds: ["bill-9"] },
+    ],
+    deposits: [
+      {
+        id: "dep-1",
+        date: "2026-11-07",
+        bags: [
+          { routeId: "", driver: "Junior", date: "2026-11-04" },
+          { routeId: "", driver: "Ruben", date: "2026-11-05" },
+          { routeId: "", driver: "Luis", date: "2026-11-06" },
+        ],
+        cash: 3184,
+        checkCount: 22,
+        checkAmount: 5627.5,
+      },
+      {
+        id: "dep-2",
+        date: "2026-11-12",
+        bags: [
+          { routeId: "", driver: "Manny", date: "2026-11-10" },
+          { routeId: "", driver: "Ernesto", date: "2026-11-11" },
+          { routeId: "", driver: "Junior", date: "2026-11-11" },
+        ],
+        cash: 2896.5,
+        checkCount: 19,
+        checkAmount: 4980,
+      },
+    ],
     nextInvoice,
     driverRoute: "r4",
     almaRoute: routeId(8, TOMORROW),
@@ -470,7 +532,7 @@ export function buildSeed(): DemoState {
     cash: r1Sheet.cash.amount,
     checks: r1Sheet.checks.count + r1Sheet.roa.count,
     checkAmount: r1Sheet.checks.amount + r1Sheet.roa.amount,
-    note: "",
+    note: "Check 2290 from Hospitality Lane is R.O.A., not a new invoice.",
     at: "2026-11-16T19:30:00",
   });
 

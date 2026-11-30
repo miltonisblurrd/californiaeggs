@@ -8,7 +8,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { SignaturePad } from "@/components/signature-pad";
 import { BoxStepper, Label, Notice, Segments, Tag, TextField, btn, cx } from "@/components/ui";
 import { customerBalance, customerOf, productName, routeInvoices, routeOf } from "@/lib/derive";
-import { day, money, time } from "@/lib/format";
+import { METHOD, day, money, time } from "@/lib/format";
 import { actions, useDemo } from "@/lib/store";
 import type { PayMethod, ProductId } from "@/lib/types";
 
@@ -16,6 +16,11 @@ const METHODS: { value: PayMethod; label: string }[] = [
   { value: "cash", label: "Cash" },
   { value: "check", label: "Check" },
   { value: "charge", label: "Charge" },
+];
+
+const MORE: { value: PayMethod; label: string }[] = [
+  { value: "money-order", label: "Money order" },
+  { value: "zelle", label: "Zelle" },
 ];
 
 export default function Stop() {
@@ -68,7 +73,7 @@ function StopForm({ number }: { number: number }) {
       signature,
       signedBy: signedBy.trim() || undefined,
     });
-    toast(`${c.name} done`, { description: `${money(amount)} · ${METHODS.find((m) => m.value === method)!.label}` });
+    toast(`${c.name} done`, { description: `${money(amount)} · ${METHOD[method]}` });
     router.push(nextOpen ? `/driver/stop/${nextOpen.number}` : "/driver");
   }
 
@@ -87,7 +92,7 @@ function StopForm({ number }: { number: number }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-28 pt-3">
       <Link href="/driver" className="text-sm font-medium text-muted">
-        ← Route {route.number}
+        ← {route.driver}, {day(route.date)}
       </Link>
 
       {/* The yellow invoice */}
@@ -193,6 +198,8 @@ function StopForm({ number }: { number: number }) {
           <section className="flex flex-col gap-2">
             <Label>Paid</Label>
             <Segments label="How they paid" value={method} onChange={setMethod} options={METHODS} />
+            <Segments label="Other ways they paid" value={method} onChange={setMethod} options={MORE} />
+            {method === "zelle" ? <p className="text-xs text-muted">Zelle goes straight to the bank. Nothing goes in the bag.</p> : null}
             {c.terms === "Net 30" && method !== "charge" ? (
               <p className="text-xs text-warn">This customer is usually on charge.</p>
             ) : null}
@@ -211,10 +218,10 @@ function StopForm({ number }: { number: number }) {
       ) : null}
 
       {inv.status === "delivered" && inv.result ? (
-        <section className="flex flex-col gap-3 rounded-3xl border border-line bg-card p-4">
+        <section className="surface flex flex-col gap-3 rounded-3xl bg-card p-4">
           <div className="flex items-center justify-between">
             <Label>Done at {time(inv.result.at)}</Label>
-            <Tag tone="good">{METHODS.find((m) => m.value === inv.result!.method)!.label}</Tag>
+            <Tag tone="good">{METHOD[inv.result!.method]}</Tag>
           </div>
           {inv.result.checkNo ? <p className="text-sm">Check #{inv.result.checkNo}</p> : null}
           {inv.result.signature ? (

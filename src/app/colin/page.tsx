@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Bar, Big, Card, Label, Page, Row, Tag } from "@/components/ui";
-import { addDays, balances, completeness, coolerTotals, productName, pullsWithoutInvoice, routeInvoices, routeSheet, statusLabel } from "@/lib/derive";
+import { addDays, balances, completeness, coolerTotals, productName, pullsWithoutInvoice, routeInvoices, routeSheet, statusLabel, vendorPayables } from "@/lib/derive";
 import { day, money, when } from "@/lib/format";
 import { useDemo } from "@/lib/store";
 
@@ -40,6 +40,9 @@ export default function ColinToday() {
   const owed = balances(s);
   const late = owed.filter((b) => b.days > 30);
   const pendingCount = s.counts.find((x) => x.status === "submitted");
+  const payables = vendorPayables(s);
+  const payOpen = payables.reduce((n, r) => n + r.openAmount, 0);
+  const payPending = payables.reduce((n, r) => n + r.pendingAmount, 0);
 
   return (
     <Page title="Home" sub="Your dashboard for everything on a macro level. Get a pulse and decide what to view more in depth.">
@@ -65,6 +68,8 @@ export default function ColinToday() {
         <div className="mt-1">
           <Row left="Cash" right={money(byMethod("cash"))} />
           <Row left="Checks" right={money(byMethod("check"))} />
+          <Row left="Money orders" right={money(byMethod("money-order"))} />
+          <Row left="Zelle" sub="Straight to the bank" right={money(byMethod("zelle"))} />
           <Row left="Charge" sub="Billed, not collected" right={money(byMethod("charge"))} />
         </div>
       </Card>
@@ -76,6 +81,14 @@ export default function ColinToday() {
         </div>
       </Card>
 
+      <Card href="/laura/payables">
+        <div className="flex items-end justify-between">
+          <Big value={money(payOpen)} label="Bills not paid yet" tone={payOpen ? "warn" : undefined} />
+          <Big value={money(payPending)} label="Checks not cashed" />
+        </div>
+        <p className="mt-2 text-xs text-muted">Vendor payables · Laura</p>
+      </Card>
+
       {(bags.length || gaps || pendingCount) ? (
         <section className="flex flex-col gap-2">
           <Label>Needs you</Label>
@@ -85,7 +98,7 @@ export default function ColinToday() {
                 <span className="font-semibold">{bags.length} {bags.length === 1 ? "bag" : "bags"} in the lockbox</span>
                 <Tag tone="warn">Audit</Tag>
               </div>
-              <p className="mt-1 text-sm text-muted">{bags.map((b) => `Route ${b.number}`).join(", ")}</p>
+              <p className="mt-1 text-sm text-muted">{bags.map((b) => `${b.driver} ${day(b.date)}`).join(", ")}</p>
             </Card>
           ) : null}
           {gaps ? (
@@ -115,8 +128,9 @@ export default function ColinToday() {
 
       <section className="flex flex-col gap-2">
         <Label>Books</Label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {[
+            { href: "/colin/deposits", title: "Deposits", sub: "Bags to the bank" },
             { href: "/colin/customers", title: "Customers", sub: "Prices, routes" },
             { href: "/colin/month", title: "Month end", sub: "For David" },
             { href: "/colin/history", title: "History", sub: "Invoices, sheets" },

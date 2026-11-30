@@ -13,15 +13,32 @@ function driverWhen(s: ReturnType<typeof useDemo>, routeNo: number) {
   return next ? `${day(next.date)} · ${next.driver}` : "No driver";
 }
 
+const AGES = [
+  { days: 0, label: "All" },
+  { days: 30, label: "30+ days" },
+  { days: 60, label: "60+ days" },
+  { days: 90, label: "90+ days" },
+  { days: 180, label: "6+ months" },
+  { days: 365, label: "1+ year" },
+];
+
+function ageText(days: number) {
+  if (days >= 365) return `${Math.floor(days / 365)} yr ${Math.floor((days % 365) / 30)} mo`;
+  if (days >= 90) return `${Math.floor(days / 30)} months`;
+  return `${days} days`;
+}
+
 export default function Owed() {
   const s = useDemo();
   const list = balances(s);
   const total = list.reduce((n, b) => n + b.balance, 0);
   const over30 = list.filter((b) => b.days > 30);
   const [open, setOpen] = useState<string | null>(null);
+  const [age, setAge] = useState(0);
+  const shown = list.filter((b) => b.days > age);
 
   return (
-    <Page title="Owed to you" sub="Charge accounts and open tallies">
+    <Page title="Owed to you" sub="Charge accounts and open tallies, longest outstanding first">
       <Card>
         <div className="grid grid-cols-2 gap-3">
           <Big value={money(total)} label={`${list.length} customers`} />
@@ -31,9 +48,28 @@ export default function Owed() {
 
       {list.length === 0 ? <Notice tone="good">Nobody owes anything.</Notice> : null}
 
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        {AGES.map((a) => {
+          const n = list.filter((b) => b.days > a.days).length;
+          return (
+            <button
+              key={a.days}
+              onClick={() => setAge(a.days)}
+              className={cx(
+                "shrink-0 rounded-full border px-3.5 py-2 text-sm font-semibold",
+                age === a.days ? "border-ink bg-ink text-paper" : "border-line bg-card text-ink"
+              )}
+            >
+              {a.label} · {n}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex flex-col gap-2">
-        {list.map((b) => (
-          <button key={b.customer.id} onClick={() => setOpen(b.customer.id)} className="flex items-center gap-3 rounded-3xl border border-line bg-card p-4 text-left active:scale-[0.99] transition">
+        {shown.length === 0 && list.length ? <p className="px-1 text-sm text-muted">Nobody in this group.</p> : null}
+        {shown.map((b) => (
+          <button key={b.customer.id} onClick={() => setOpen(b.customer.id)} className="surface press flex items-center gap-3 rounded-3xl bg-card p-4 text-left">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[16px] font-semibold">{b.customer.name}</p>
               <p className="truncate text-xs text-muted">
@@ -43,7 +79,7 @@ export default function Owed() {
             </div>
             <div className="shrink-0 text-right">
               <p className="text-[16px] font-bold tabular-nums">{money(b.balance)}</p>
-              {b.customer.openTally ? <Tag tone="yolk">Open tally</Tag> : <Tag tone={b.days > 30 ? "bad" : b.days > 14 ? "warn" : "neutral"}>{`${b.days} days`}</Tag>}
+              {b.customer.openTally ? <Tag tone="yolk">Open tally</Tag> : <Tag tone={b.days > 30 ? "bad" : b.days > 14 ? "warn" : "neutral"}>{ageText(b.days)}</Tag>}
             </div>
           </button>
         ))}
@@ -59,6 +95,8 @@ function Account({ customerId, onClose }: { customerId: string; onClose: () => v
   const c = customerOf(s, customerId);
   const { balance } = customerBalance(s, customerId);
   const ledger = customerLedger(s, customerId);
+  const lastCharge = [...ledger].reverse().find((e) => e.kind !== "payment");
+  const lastPaid = [...ledger].reverse().find((e) => e.kind === "payment");
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<"cash" | "check">("check");
   const [checkNo, setCheckNo] = useState("");
@@ -78,6 +116,17 @@ function Account({ customerId, onClose }: { customerId: string; onClose: () => v
             <br />
             {driverWhen(s, c.routeNo)}
           </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 rounded-2xl bg-paper p-3">
+          <div>
+            <p className="text-xs text-muted">Last invoice</p>
+            <p className="text-[15px] font-semibold">{lastCharge ? `${day(lastCharge.at)} · ${money(lastCharge.amount)}` : "—"}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">Last payment</p>
+            <p className="text-[15px] font-semibold">{lastPaid ? `${day(lastPaid.at)} · ${money(-lastPaid.amount)}` : "None yet"}</p>
+          </div>
         </div>
 
         <section>
