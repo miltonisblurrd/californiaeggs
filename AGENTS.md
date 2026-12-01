@@ -16,4 +16,4 @@ Import each component from its own entry, such as `@ui-sdk/react/number-input`. 
 
 ## This project
 
-California Egg prototype for Colin Grundmeier. The build list is `/Users/blurrd/.cursor/projects/Users-blurrd-Desktop-caliEgg/canvases/california-egg-prototype-plan.canvas.tsx`. Every quantity is boxes (one box is 15 dozen). Sample data only: no QuickBooks, no logins, no database. Every action writes to the shared store so the cooler, route sheet, and dashboard stay in step.
+California Egg prototype for Colin Grundmeier. The build list is `/Users/blurrd/.cursor/projects/Users-blurrd-Desktop-caliEgg/canvases/california-egg-prototype-plan.canvas.tsx`. Every quantity is boxes (one box is 15 dozen). No QuickBooks. Alejandro (`/warehouse`) and Laura (`/laura`) sign in with one password per seat, checked in `src/proxy.ts` against `public.seat_logins` in Supabase. Every other seat is still open sample data. Every action writes to the shared store so the cooler, route sheet, and dashboard stay in step.

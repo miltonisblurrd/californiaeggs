@@ -11,7 +11,8 @@ import { actions, useDemo, useLoaded } from "@/lib/store";
 import { day } from "@/lib/format";
 import { dayRoutes, nextServiceDay } from "@/lib/derive";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { cx } from "./ui";
+import { signOut } from "@/app/sign-in/actions";
+import { btn, cx } from "./ui";
 
 export type SeatKey = "colin" | "laura" | "alma" | "warehouse" | "driver" | "inputter";
 
@@ -275,7 +276,11 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
             {path.startsWith("/alma") || path.startsWith("/driver") || path.startsWith("/colin") ? null : <span className="text-sm font-medium text-ink">{day(s.today)}</span>}
           </Link>
-          {path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path.startsWith("/warehouse") || path.startsWith("/inputter") || path.startsWith("/laura") ? null : (
+          {path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path.startsWith("/warehouse") || path.startsWith("/laura") ? (
+            <form action={signOut}>
+              <button type="submit" className={btn.ghost}>Sign out</button>
+            </form>
+          ) : path === "/" || path === "/sign-in" || path.startsWith("/inputter") ? null : (
           <Menu>
             <MenuTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
               {seat ? seat.name : "Choose seat"}
