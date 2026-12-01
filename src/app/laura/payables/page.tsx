@@ -2,19 +2,25 @@
 
 import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Big, Card, Label, Page, Sheet, Tag, TextField, btn, cx } from "@/components/ui";
+import { markCashedLive, writeCheckLive } from "@/app/live-actions";
 import { vendorPayables } from "@/lib/derive";
 import { day, money } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
 
 export default function Payables() {
-  const s = useDemo();
-  const rows = vendorPayables(s);
-  const open = rows.reduce((n, r) => n + r.openAmount, 0);
-  const pending = rows.reduce((n, r) => n + r.pendingAmount, 0);
+  const { s, error } = useLive();
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [number, setNumber] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!s) return <LiveWait title="Payables" error={error} />;
+
+  const rows = vendorPayables(s);
+  const open = rows.reduce((n, r) => n + r.openAmount, 0);
+  const pending = rows.reduce((n, r) => n + r.pendingAmount, 0);
   const writing = rows.find((r) => r.vendor.id === vendorId);
   const total = writing ? writing.open.filter((b) => picked.includes(b.id)).reduce((n, b) => n + b.amount, 0) : 0;
 
@@ -22,12 +28,15 @@ export default function Payables() {
     const r = rows.find((x) => x.vendor.id === id)!;
     setVendorId(id);
     setPicked(r.open.map((b) => b.id));
-    setNumber(String(Math.max(3300, ...s.checks.map((c) => Number(c.number) || 0)) + 1));
+    setNumber(String(Math.max(3300, ...s!.checks.map((c) => Number(c.number) || 0)) + 1));
   }
 
-  function write() {
+  async function write() {
     if (!writing || !picked.length || !number) return;
-    actions.writeCheck({ vendorId: writing.vendor.id, number, billIds: picked });
+    setBusy(true);
+    const ok = await save(() => writeCheckLive({ vendorId: writing.vendor.id, number, billIds: picked }));
+    setBusy(false);
+    if (!ok) return;
     toast(`Check ${number} written`, { description: `${money(total)} to ${writing.vendor.name}. Pending until they cash it.` });
     setVendorId(null);
   }
@@ -85,8 +94,8 @@ export default function Payables() {
                   </div>
                   <button
                     className={btn.ghost}
-                    onClick={() => {
-                      actions.markCashed(c.id, true);
+                    onClick={async () => {
+                      if (!(await save(() => markCashedLive(c.id, true)))) return;
                       toast(`Check ${c.number} cashed`, { description: `${r.vendor.name} cashed ${money(c.amount)}.` });
                     }}
                   >
@@ -133,7 +142,7 @@ export default function Payables() {
               })}
             </div>
             <TextField label="Check number" value={number} onChange={setNumber} inputMode="numeric" />
-            <button className={btn.primary} disabled={!picked.length || !number} onClick={write}>
+            <button className={btn.primary} disabled={!picked.length || !number || busy} onClick={write}>
               Write check for {money(total)}
             </button>
           </div>

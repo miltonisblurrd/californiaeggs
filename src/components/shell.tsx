@@ -222,6 +222,10 @@ function BootScreen() {
   );
 }
 
+function realToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const seat = seatFor(path);
@@ -259,6 +263,8 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }
 
+  const live = path.startsWith("/warehouse") || path.startsWith("/laura") || path === "/colin/friday" || path === "/colin/cooler";
+
   return (
     <>
       <BootScreen />
@@ -274,13 +280,13 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               <span className="inline-block" style={{ transformOrigin: "center bottom" }}>🥚</span>
             </span>
-            {path.startsWith("/alma") || path.startsWith("/driver") || path.startsWith("/colin") ? null : <span className="text-sm font-medium text-ink">{day(s.today)}</span>}
+            {live ? <span className="text-sm font-medium text-ink">{day(realToday())}</span> : path.startsWith("/alma") || path.startsWith("/driver") || path.startsWith("/colin") || path === "/sign-in" ? null : <span className="text-sm font-medium text-ink">{day(s.today)}</span>}
           </Link>
-          {path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path.startsWith("/warehouse") || path.startsWith("/laura") ? (
+          {live ? (
             <form action={signOut}>
               <button type="submit" className={btn.ghost}>Sign out</button>
             </form>
-          ) : path === "/" || path === "/sign-in" || path.startsWith("/inputter") ? null : (
+          ) : path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path === "/sign-in" || path.startsWith("/inputter") ? null : (
           <Menu>
             <MenuTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
               {seat ? seat.name : "Choose seat"}

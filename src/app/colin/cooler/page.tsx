@@ -2,20 +2,22 @@
 
 import { useState } from "react";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { LiveWait } from "@/components/live-wait";
 import { MoveTimeline } from "@/components/moves";
 import { Big, Card, Label, Page, Row, Sheet, Tag, cx } from "@/components/ui";
 import { coolerRows, coolerTotals, incomingOpen, lotCost, productName, vendorName } from "@/lib/derive";
 import { day, money } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { useLive } from "@/lib/live";
 
 const tabCls =
   "h-10 flex-1 rounded-xl text-sm font-semibold text-muted data-selected:bg-card data-selected:text-ink data-selected:shadow-sm outline-none";
 
 export default function CoolerPage() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  const [openId, setOpenId] = useState<string | null>(null);
+  if (!s) return <LiveWait title="Cooler" error={error} />;
   const rows = coolerRows(s);
   const totals = coolerTotals(s);
-  const [openId, setOpenId] = useState<string | null>(null);
   const open = rows.find((r) => r.product.id === openId);
   const unpriced = rows.reduce((n, r) => n + r.unpriced, 0);
   const incoming = incomingOpen(s);

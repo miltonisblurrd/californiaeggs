@@ -1,11 +1,17 @@
 import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
-export type Seat = "warehouse" | "laura";
+export type Seat = "warehouse" | "laura" | "colin";
+
+export const SEATS: Seat[] = ["warehouse", "laura", "colin"];
+
+export function isSeat(value: unknown): value is Seat {
+  return SEATS.includes(value as Seat);
+}
 
 export const SESSION_COOKIE = "cal_seat";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 
-export const SEAT_HOME: Record<Seat, string> = { warehouse: "/warehouse", laura: "/laura" };
+export const SEAT_HOME: Record<Seat, string> = { warehouse: "/warehouse", laura: "/laura", colin: "/colin/friday" };
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -31,7 +37,7 @@ export function readSession(value: string | undefined): Seat | null {
   const given = Buffer.from(mac);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   if (Number(expires) < Date.now()) return null;
-  return seat === "warehouse" || seat === "laura" ? seat : null;
+  return isSeat(seat) ? seat : null;
 }
 
 export function hashPassword(password: string, salt: string) {

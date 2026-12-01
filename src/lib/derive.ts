@@ -19,7 +19,7 @@ export function productName(s: DemoState, id: ProductId) {
 }
 
 export function vendorName(s: DemoState, id?: string) {
-  return s.vendors.find((v) => v.id === id)?.name ?? "—";
+  return s.vendors.find((v) => v.id === id)?.name ?? (id === "" ? "Vendor not picked" : "—");
 }
 
 export function customerOf(s: DemoState, id: string) {

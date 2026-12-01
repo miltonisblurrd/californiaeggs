@@ -2,25 +2,34 @@
 
 import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { BoxStepper, Card, Choose, Label, Page, Row, Sheet, Tag, btn } from "@/components/ui";
+import { addIncomingLive } from "@/app/live-actions";
 import { incomingOpen, productName, vendorName } from "@/lib/derive";
 import { day } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
 
 export default function LauraIncoming() {
-  const s = useDemo();
-  const open = incomingOpen(s);
-  const received = s.incoming.filter((o) => o.receivedAt).sort((a, b) => b.receivedAt!.localeCompare(a.receivedAt!)).slice(0, 6);
+  const { s, error } = useLive();
   const [adding, setAdding] = useState(false);
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
   const [n, setN] = useState<number | null>(null);
   const [due, setDue] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!s) return <LiveWait title="Incoming" error={error} />;
+
+  const open = incomingOpen(s);
+  const received = s.incoming.filter((o) => o.receivedAt).sort((a, b) => b.receivedAt!.localeCompare(a.receivedAt!)).slice(0, 6);
   const ready = vendorId && productId && n && due;
 
-  function save() {
-    if (!vendorId || !productId || !n || !due) return;
-    actions.addIncoming({ vendorId, productId, boxes: n, due });
+  async function submit() {
+    if (!s || !vendorId || !productId || !n || !due) return;
+    setBusy(true);
+    const ok = await save(() => addIncomingLive({ vendorId, productId, boxes: n, due }));
+    setBusy(false);
+    if (!ok) return;
     toast("Order added", { description: `${n} ${productName(s, productId)} from ${vendorName(s, vendorId)}, ${day(due)}. Alejandro will see it on Receive.` });
     setAdding(false);
     setProductId(null);
@@ -90,8 +99,8 @@ export default function LauraIncoming() {
               className="h-12 rounded-2xl border border-line bg-card px-4 text-[16px] outline-none focus:border-shell"
             />
           </label>
-          <button className={btn.primary} disabled={!ready} onClick={save}>
-            Add order
+          <button className={btn.primary} disabled={!ready || busy} onClick={submit}>
+            {busy ? "Saving…" : "Add order"}
           </button>
         </div>
       </Sheet>

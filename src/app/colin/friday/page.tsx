@@ -1,31 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Card, Label, Notice, Page, Row, Sheet, Tag, btn, cx } from "@/components/ui";
+import { approveFridayLive } from "@/app/live-actions";
 import { productName } from "@/lib/derive";
 import { money, when } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
-import type { Count } from "@/lib/types";
+import { save, useLive } from "@/lib/live";
+import type { Count, DemoState } from "@/lib/types";
 
 export default function FridayApprove() {
-  const s = useDemo();
+  const { s, error } = useLive();
   const [showAll, setShowAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!s) return <LiveWait title="Friday count" error={error} />;
   const pending = s.counts.filter((c) => c.status === "submitted").sort((a, b) => b.at.localeCompare(a.at))[0];
   const past = s.counts.filter((c) => c.status === "approved").sort((a, b) => b.at.localeCompare(a.at));
 
   if (!pending) {
     return (
       <Page title="Friday count" sub="Alejandro counts blind, you approve the gaps">
-        <Notice tone="neutral">
-          No count waiting.{" "}
-          <Link href="/warehouse/friday" className="font-semibold underline">
-            Do the Friday count as Alejandro
-          </Link>
-        </Notice>
-        <Past past={past} />
+        <Notice tone="neutral">No count waiting. When Alejandro sends his Friday count, it shows up here for you to approve.</Notice>
+        <Past s={s} past={past} />
       </Page>
     );
   }
@@ -47,8 +45,11 @@ export default function FridayApprove() {
       confirmLabel: "Approve count",
     });
     if (!yes) return;
-    actions.approveCount(pending.id);
-    toast("Count approved", { description: "The cooler now matches the floor." });
+    setBusy(true);
+    const ok = await save(() => approveFridayLive(pending.id));
+    setBusy(false);
+    if (!ok) return;
+    toast("Count approved", { description: "The cooler now matches the floor. Laura can price any new lines." });
   }
 
   return (
@@ -86,16 +87,15 @@ export default function FridayApprove() {
         </Card>
       </section>
 
-      <button className={btn.primary} onClick={approve}>
-        Approve count
+      <button className={btn.primary} onClick={approve} disabled={busy}>
+        {busy ? "Approving…" : "Approve count"}
       </button>
-      <Past past={past} />
+      <Past s={s} past={past} />
     </Page>
   );
 }
 
-function Past({ past }: { past: Count[] }) {
-  const s = useDemo();
+function Past({ s, past }: { s: DemoState; past: Count[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = past.find((c) => c.id === openId);
   if (!past.length) return null;

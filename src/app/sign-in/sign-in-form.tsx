@@ -2,16 +2,18 @@
 
 import { useActionState, useState } from "react";
 import { Page, Segments, btn, Notice } from "@/components/ui";
+import type { Seat } from "@/lib/session";
 import { signIn } from "./actions";
 
-export function SignInForm({ initial }: { initial: "warehouse" | "laura" }) {
-  const [seat, setSeat] = useState<"warehouse" | "laura">(initial);
+export function SignInForm({ initial, next }: { initial: Seat; next: string }) {
+  const [seat, setSeat] = useState<Seat>(initial);
   const [state, action, pending] = useActionState(signIn, undefined);
 
   return (
     <Page title="Sign in" sub="Pick your name and type your password.">
       <form action={action} className="flex flex-col gap-4">
         <input type="hidden" name="seat" value={seat} />
+        <input type="hidden" name="next" value={next} />
         <Segments
           label="Who is signing in"
           value={seat}
@@ -19,6 +21,7 @@ export function SignInForm({ initial }: { initial: "warehouse" | "laura" }) {
           options={[
             { value: "warehouse", label: "Alejandro" },
             { value: "laura", label: "Laura" },
+            { value: "colin", label: "Colin" },
           ]}
         />
         <label className="flex flex-col gap-1.5">

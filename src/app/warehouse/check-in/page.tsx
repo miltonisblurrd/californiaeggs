@@ -20,6 +20,7 @@ export default function CheckIn() {
 
   return (
     <Page title="Check in" sub="Boxes that came back on the truck. Matches the Eggs In line on the route sheet.">
+      <Notice tone="warn">Practice only. Check in uses sample routes until Alma’s routes are set up, so it doesn’t change the real cooler.</Notice>
       {!waiting.length ? <Notice tone="good">No trucks waiting. Every bag that came back is checked in.</Notice> : null}
 
       {waiting.map((r) => (

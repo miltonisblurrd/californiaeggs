@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
+import { pullLive } from "@/app/live-actions";
 import { onHand } from "@/lib/derive";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
 import { boxes as boxesText } from "@/lib/format";
 import { BoxStepper, Choose, Notice, Sheet, btn } from "./ui";
 
@@ -12,24 +13,27 @@ const REASONS = ["Owner pickup", "Broken or damaged", "Sample for a new customer
 export function PullSheet({
   open,
   onOpenChange,
-  who,
   productId: preset,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  who: string;
   productId?: string;
 }) {
-  const s = useDemo();
+  const { s } = useLive();
   const [productId, setProductId] = useState<string | null>(preset ?? null);
   const [n, setN] = useState<number | null>(1);
   const [reason, setReason] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!s) return null;
   const pid = preset ?? productId;
   const have = pid ? onHand(s, pid) : 0;
 
-  function save() {
-    if (!pid || !n || !reason) return;
-    actions.pull({ productId: pid, boxes: n, reason, who });
+  async function submit() {
+    if (!s || !pid || !n || !reason) return;
+    setBusy(true);
+    const ok = await save(() => pullLive({ productId: pid, boxes: n, reason }));
+    setBusy(false);
+    if (!ok) return;
     toast(`Pulled ${boxesText(n)}`, { description: `${s.products.find((p) => p.id === pid)!.name}. ${reason}.` });
     setN(1);
     setReason(null);
@@ -59,8 +63,8 @@ export function PullSheet({
         <Notice tone="neutral">
           This shows on Colin’s screen as boxes out with no invoice, so the Friday count doesn’t come up short with no explanation.
         </Notice>
-        <button className={btn.primary} disabled={!pid || !n || !reason} onClick={save}>
-          Pull {n ? boxesText(n) : ""}
+        <button className={btn.primary} disabled={busy || !pid || !n || !reason || n > have} onClick={submit}>
+          {busy ? "Saving…" : `Pull ${n ? boxesText(n) : ""}`}
         </button>
       </div>
     </Sheet>

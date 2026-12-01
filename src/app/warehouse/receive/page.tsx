@@ -2,34 +2,44 @@
 
 import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { BoxStepper, Card, Choose, Label, Page, Row, Tag, btn, cx } from "@/components/ui";
+import { receiveLive } from "@/app/live-actions";
 import { incomingOpen, onHand, productName, vendorName } from "@/lib/derive";
 import { boxes as boxesText, day, time } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
 
 export default function Receive() {
-  const s = useDemo();
+  const { s, error } = useLive();
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
   const [n, setN] = useState<number | null>(null);
   const [incomingId, setIncomingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!s) return <LiveWait title="Receive" error={error} />;
+
   const today = s.moves.filter((m) => m.kind === "receive" && m.at.startsWith(s.today)).sort((a, b) => b.at.localeCompare(a.at));
   const expected = incomingOpen(s);
   const ready = vendorId && productId && n;
 
   function pick(id: string) {
-    const o = s.incoming.find((x) => x.id === id)!;
+    const o = s!.incoming.find((x) => x.id === id)!;
     setIncomingId(id);
     setVendorId(o.vendorId);
     setProductId(o.productId);
     setN(o.boxes);
   }
 
-  function save() {
-    if (!vendorId || !productId || !n) return;
-    actions.receive({ productId, vendorId, boxes: n, incomingId: incomingId ?? undefined });
+  async function submit() {
+    if (!s || !vendorId || !productId || !n) return;
+    const before = onHand(s, productId);
+    setBusy(true);
+    const ok = await save(() => receiveLive({ productId, vendorId, boxes: n, incomingId: incomingId ?? undefined }));
+    setBusy(false);
+    if (!ok) return;
     toast(`Received ${boxesText(n)}`, {
-      description: `${productName(s, productId)} from ${vendorName(s, vendorId)}. Cooler now ${onHand(s, productId) + n}.`,
+      description: `${productName(s, productId)} from ${vendorName(s, vendorId)}. Cooler now ${before + n}.`,
     });
     setN(null);
     setProductId(null);
@@ -84,8 +94,8 @@ export default function Receive() {
           </div>
           <BoxStepper value={n} onChange={setN} label="boxes received" min={1} size="lg" />
         </div>
-        <button className={btn.primary} disabled={!ready} onClick={save}>
-          Add to cooler
+        <button className={btn.primary} disabled={!ready || busy} onClick={submit}>
+          {busy ? "Saving…" : "Add to cooler"}
         </button>
       </Card>
 

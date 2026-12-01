@@ -30,6 +30,7 @@ export default function Load() {
 
   return (
     <Page title="Load" sub="Alma’s tally for each truck. Check each line as it goes on.">
+      <Notice tone="warn">Practice only. Load uses sample routes until Alma’s routes are set up, so it doesn’t change the real cooler.</Notice>
       {routes.map((r) => {
         const tally = routeTally(s, r.id);
         const invoices = routeInvoices(s, r.id).length;
