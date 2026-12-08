@@ -393,7 +393,6 @@ async function splitPriceLiveRun(input: { moveId: string; slices: { vendorId: st
   }));
   if (slices.length < 2) throw new Problem("Add another vendor, or save this as one price.");
   if (slices.some((s) => !(s.boxes > 0) || !(s.cost > 0) || !s.vendorId)) throw new Problem("Each vendor needs boxes and a cost.");
-  if (new Set(slices.map((s) => s.vendorId)).size !== slices.length) throw new Problem("Pick each vendor once.");
   await tx(async (c) => {
     const { rows } = await c.query<{ product_id: string; boxes: number; who: string; note: string | null }>(
       `select product_id, boxes, who, note from public.moves
@@ -405,7 +404,8 @@ async function splitPriceLiveRun(input: { moveId: string; slices: { vendorId: st
     const sum = slices.reduce((n, s) => n + s.boxes, 0);
     if (sum !== m.boxes) throw new Problem(`Those boxes add up to ${sum}. The count was ${m.boxes}.`);
     const known = await c.query<{ id: string }>("select id from public.vendors where id = any($1::text[])", [slices.map((s) => s.vendorId)]);
-    if (known.rows.length !== slices.length) throw new Problem("Pick a vendor from the list.");
+    const knownIds = new Set(known.rows.map((row) => row.id));
+    if (slices.some((s) => !knownIds.has(s.vendorId))) throw new Problem("Pick a vendor from the list.");
     const first = slices[0];
     await c.query("update public.moves set cost = $2, vendor_id = $3, boxes = $4 where id = $1", [input.moveId, first.cost, first.vendorId, first.boxes]);
     const lot = await c.query("update public.lots set cost = $2, vendor_id = $3, boxes = $4 where move_id = $1", [input.moveId, first.cost, first.vendorId, first.boxes]);

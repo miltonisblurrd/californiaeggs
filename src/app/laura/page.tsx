@@ -53,8 +53,7 @@ export default function LauraPrices() {
     !!open &&
     slices.length > 0 &&
     placed === open.boxes &&
-    slices.every((slice) => slice.vendorId && slice.boxes && slice.boxes > 0 && slice.cost && slice.cost > 0) &&
-    new Set(slices.map((slice) => slice.vendorId)).size === slices.length;
+    slices.every((slice) => slice.vendorId && slice.boxes && slice.boxes > 0 && slice.cost && slice.cost > 0);
 
   function start(m: Move) {
     setOpenId(m.id);
@@ -152,7 +151,6 @@ export default function LauraPrices() {
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">These came in on the count. If they came from more than one vendor, split the boxes. They have to add up to {open.boxes}.</p>
             {slices.map((slice, i) => {
-              const taken = new Set(slices.filter((row) => row.key !== slice.key).map((row) => row.vendorId));
               const hint = slice.vendorId ? lastPaid(s, open.productId, slice.vendorId) : undefined;
               return (
                 <div key={slice.key} className="flex flex-col gap-3 rounded-2xl bg-paper p-3">
@@ -169,7 +167,7 @@ export default function LauraPrices() {
                     value={slice.vendorId}
                     onChange={(vendorId) => patchSlice(slice.key, { vendorId, cost: lastPaid(s, open.productId, vendorId ?? undefined)?.cost ?? slice.cost })}
                     placeholder="Who did these come from?"
-                    options={vendorOptions.filter((option) => !taken.has(option.value))}
+                    options={vendorOptions}
                   />
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium">Boxes</p>
