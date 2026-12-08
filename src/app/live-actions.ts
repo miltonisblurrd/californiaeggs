@@ -384,8 +384,58 @@ export async function approveFridayLive(countId: string): Promise<Result> {
   return attempt(() => approveFridayLiveRun(countId));
 }
 
+async function splitPriceLiveRun(input: { moveId: string; slices: { vendorId: string; boxes: number; cost: number }[] }) {
+  await seat(["laura"]);
+  const slices = input.slices.map((s) => ({
+    vendorId: s.vendorId,
+    boxes: Math.floor(Number(s.boxes)),
+    cost: Math.round(Number(s.cost) * 100) / 100,
+  }));
+  if (slices.length < 2) throw new Problem("Add another vendor, or save this as one price.");
+  if (slices.some((s) => !(s.boxes > 0) || !(s.cost > 0) || !s.vendorId)) throw new Problem("Each vendor needs boxes and a cost.");
+  if (new Set(slices.map((s) => s.vendorId)).size !== slices.length) throw new Problem("Pick each vendor once.");
+  await tx(async (c) => {
+    const { rows } = await c.query<{ product_id: string; boxes: number; who: string; note: string | null }>(
+      `select product_id, boxes, who, note from public.moves
+       where id = $1 and kind = 'count' and boxes > 0 and cost is null and vendor_id is null for update`,
+      [input.moveId]
+    );
+    const m = rows[0];
+    if (!m) throw new Problem("That line was already priced.");
+    const sum = slices.reduce((n, s) => n + s.boxes, 0);
+    if (sum !== m.boxes) throw new Problem(`Those boxes add up to ${sum}. The count was ${m.boxes}.`);
+    const known = await c.query<{ id: string }>("select id from public.vendors where id = any($1::text[])", [slices.map((s) => s.vendorId)]);
+    if (known.rows.length !== slices.length) throw new Problem("Pick a vendor from the list.");
+    const first = slices[0];
+    await c.query("update public.moves set cost = $2, vendor_id = $3, boxes = $4 where id = $1", [input.moveId, first.cost, first.vendorId, first.boxes]);
+    const lot = await c.query("update public.lots set cost = $2, vendor_id = $3, boxes = $4 where move_id = $1", [input.moveId, first.cost, first.vendorId, first.boxes]);
+    if (!lot.rowCount) throw new Problem("That count isn’t in the cooler anymore.");
+    for (let i = 1; i < slices.length; i++) {
+      const slice = slices[i];
+      const moveId = await insertMove(c, {
+        kind: "count",
+        productId: m.product_id,
+        vendorId: slice.vendorId,
+        boxes: slice.boxes,
+        cost: slice.cost,
+        who: m.who,
+        note: m.note,
+      });
+      const lotRow = await c.query<{ id: string }>(
+        "insert into public.lots (product_id, vendor_id, boxes, cost, move_id, received_at) values ($1, $2, $3, $4, $5, now() + make_interval(secs => $6)) returning id",
+        [m.product_id, slice.vendorId, slice.boxes, slice.cost, moveId, i]
+      );
+      await c.query("update public.moves set lot_id = $2 where id = $1", [moveId, lotRow.rows[0].id]);
+    }
+  });
+}
+
 export async function priceLive(input: { moveId: string; cost: number; vendorId?: string }): Promise<Result> {
   return attempt(() => priceLiveRun(input));
+}
+
+export async function splitPriceLive(input: { moveId: string; slices: { vendorId: string; boxes: number; cost: number }[] }): Promise<Result> {
+  return attempt(() => splitPriceLiveRun(input));
 }
 
 export async function addIncomingLive(input: { vendorId: string; productId: string; boxes: number; due: string }): Promise<Result> {

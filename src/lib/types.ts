@@ -10,7 +10,7 @@ export type Product = {
   kind: "egg" | "cheese";
 };
 
-export type Vendor = { id: VendorId; name: string };
+export type Vendor = { id: VendorId; name: string; kind?: "egg" | "cheese" };
 
 export type Lot = {
   id: string;
