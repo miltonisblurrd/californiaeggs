@@ -88,7 +88,7 @@ export default function LauraPrices() {
     toast("Price saved", {
       description: splitting
         ? slices.length === 1
-          ? `${open.boxes} boxes of ${productName(s, open.productId)} at ${money(slices[0].cost!)} from ${vendorName(s, slices[0].vendorId)}. No bill — already in the cooler.`
+          ? `${open.boxes} boxes of ${productName(s, open.productId)} at ${money(slices[0].cost!)} from ${vendorName(s, slices[0].vendorId ?? undefined)}. No bill — already in the cooler.`
           : `${productName(s, open.productId)} split across ${slices.length} vendors, ${money(splitTotal)} at cost. No bill — already in the cooler.`
         : open.kind === "receive"
           ? `${money(open.boxes * cost!)} owed to ${vendorName(s, vendor)}. It’s on Payables.`
