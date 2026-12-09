@@ -29,3 +29,16 @@ export const METHOD = { cash: "Cash", check: "Check", "money-order": "Money orde
 export function boxes(n: number) {
   return `${n} ${Math.abs(n) === 1 ? "box" : "boxes"}`;
 }
+
+const UNIT: Record<string, [string, string]> = {
+  box: ["box", "boxes"],
+  lb: ["lb", "lbs"],
+  sleeve: ["sleeve", "sleeves"],
+  case: ["case", "cases"],
+  bag: ["bag", "bags"],
+};
+
+export function qty(n: number, unit = "box") {
+  const pair = UNIT[unit] ?? [unit, `${unit}s`];
+  return `${n} ${Math.abs(n) === 1 ? pair[0] : pair[1]}`;
+}

@@ -77,12 +77,12 @@ async function loadLiveRun(): Promise<Live> {
   await seat(["warehouse", "laura", "colin"]);
   const [today, products, vendors, lots, moves, incoming, bills, checks, counts] = await Promise.all([
     db.query<{ d: string }>(`select to_char(now() at time zone '${TZ}', 'YYYY-MM-DD') d`),
-    db.query(`select id, name, kind, sell_price from public.products order by
-      array_position(array['jumbo-carton','jumbo-loose','jl-brown','xl-loose','xl-carton','xl-ow','xl-owb','xl-brown','large-loose','large-carton','large-brown','large-bc','medium-loose','medium-c','m-5doz','small-loose','xl-4x5','cheese'], id), name`),
+    db.query(`select id, name, kind, sell_price, unit, alt_unit, note, active from public.products order by
+      array_position(array['jumbo-carton','jumbo-loose','jl-brown','xl-loose','xl-carton','xl-ow','xl-owb','xl-brown','large-loose','large-carton','large-brown','large-bc','medium-loose','medium-c','m-5doz','small-loose','xl-4x5'], id), kind, name`),
     db.query(`select id, name, kind from public.vendors order by kind desc, name`),
     db.query(`select id, product_id, vendor_id, boxes, cost, ${local("received_at")} received_at, move_id from public.lots where boxes > 0`),
     db.query(`select id, ${local("at")} at, kind, product_id, vendor_id, boxes, cost, who, note from public.moves order by at desc limit 500`),
-    db.query(`select id, vendor_id, product_id, boxes, to_char(due, 'YYYY-MM-DD') due, ${local("received_at")} received_at from public.incoming order by due`),
+    db.query(`select id, order_key, vendor_id, product_id, boxes, unit, cost, flipped, destination, po_number, to_char(due, 'YYYY-MM-DD') due, ${local("received_at")} received_at from public.incoming order by due`),
     db.query(`select b.id, b.vendor_id, to_char(b.billed_on, 'YYYY-MM-DD') billed_on, b.amount, b.check_id,
       coalesce(array_agg(bm.move_id) filter (where bm.move_id is not null), '{}') move_ids
       from public.bills b left join public.bill_moves bm on bm.bill_id = b.id group by b.id order by b.billed_on`),
@@ -95,7 +95,16 @@ async function loadLiveRun(): Promise<Live> {
 
   return {
     today: today.rows[0].d,
-    products: products.rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, price: Number(r.sell_price ?? 0) })),
+    products: products.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      kind: r.kind,
+      price: Number(r.sell_price ?? 0),
+      unit: r.unit ?? "box",
+      altUnit: r.alt_unit ?? undefined,
+      note: r.note ?? undefined,
+      active: r.active !== false,
+    })),
     vendors: vendors.rows,
     lots: lots.rows.map((r) => ({
       id: String(r.id),
@@ -119,10 +128,16 @@ async function loadLiveRun(): Promise<Live> {
     })),
     incoming: incoming.rows.map((r) => ({
       id: String(r.id),
+      orderKey: r.order_key || String(r.id),
       vendorId: r.vendor_id,
       productId: r.product_id,
       boxes: r.boxes,
+      unit: r.unit || "box",
       due: r.due,
+      cost: num(r.cost),
+      flipped: r.flipped === true,
+      destination: r.destination ?? undefined,
+      po: r.po_number ?? undefined,
       receivedAt: r.received_at ?? undefined,
     })),
     bills: bills.rows.map((r) => ({
@@ -231,19 +246,32 @@ async function receiveLiveRun(input: { productId: string; vendorId: string; boxe
   if (!(boxes > 0)) throw new Problem("Boxes must be more than zero.");
   await tx(async (c) => {
     let note: string | null = null;
+    let knownCost: number | null = null;
     if (input.incomingId) {
-      const o = await c.query<{ boxes: number }>(
-        "update public.incoming set received_at = now() where id = $1 and received_at is null returning boxes",
+      const o = await c.query<{ boxes: number; flipped: boolean; cost: string | null }>(
+        "update public.incoming set received_at = now() where id = $1 and received_at is null returning boxes, flipped, cost",
         [input.incomingId]
       );
-      if (o.rows[0]) note = o.rows[0].boxes !== boxes ? `Ordered ${o.rows[0].boxes}, ${boxes} came in` : "Expected order";
+      const row = o.rows[0];
+      if (row?.flipped) throw new Problem("That load ships to the customer. It does not come into the cooler.");
+      if (row) {
+        note = row.boxes !== boxes ? `Ordered ${row.boxes}, ${boxes} came in` : "Expected order";
+        knownCost = row.cost === null ? null : Number(row.cost);
+      }
     }
-    const moveId = await insertMove(c, { kind: "receive", productId: input.productId, vendorId: input.vendorId, boxes, cost: null, who: NAME[s], note });
+    const moveId = await insertMove(c, { kind: "receive", productId: input.productId, vendorId: input.vendorId, boxes, cost: knownCost, who: NAME[s], note });
     const lot = await c.query<{ id: string }>(
-      "insert into public.lots (product_id, vendor_id, boxes, move_id) values ($1, $2, $3, $4) returning id",
-      [input.productId, input.vendorId, boxes, moveId]
+      "insert into public.lots (product_id, vendor_id, boxes, cost, move_id) values ($1, $2, $3, $4, $5) returning id",
+      [input.productId, input.vendorId, boxes, knownCost, moveId]
     );
     await c.query("update public.moves set lot_id = $2 where id = $1", [moveId, lot.rows[0].id]);
+    if (knownCost !== null && knownCost > 0) {
+      const bill = await c.query<{ id: string }>(
+        `insert into public.bills (vendor_id, billed_on, amount) values ($1, (now() at time zone '${TZ}')::date, $2) returning id`,
+        [input.vendorId, Math.round(boxes * knownCost * 100) / 100]
+      );
+      await c.query("insert into public.bill_moves (bill_id, move_id) values ($1, $2)", [bill.rows[0].id, moveId]);
+    }
   });
 }
 
@@ -297,8 +325,7 @@ async function approveFridayLiveRun(countId: string) {
     );
     if (!rows[0]) throw new Problem("That count was already approved or replaced.");
     const have = await onHand(c);
-    const products = await c.query<{ id: string }>("select id from public.products");
-    for (const { id } of products.rows) {
+    for (const id of Object.keys(rows[0].typed)) {
       const diff = (rows[0].typed[id] ?? 0) - (have[id] ?? 0);
       if (diff) await adjust(c, id, diff, NAME[s], `Friday count approved. ${Math.abs(diff)} ${diff < 0 ? "short" : "over"}.`);
     }
@@ -332,12 +359,49 @@ async function priceLiveRun(input: { moveId: string; cost: number; vendorId?: st
   });
 }
 
-async function addIncomingLiveRun(input: { vendorId: string; productId: string; boxes: number; due: string }) {
+async function addIncomingLiveRun(input: {
+  vendorId: string;
+  due: string;
+  flipped: boolean;
+  destination: string;
+  po: string;
+  lines: { productId: string; boxes: number; unit: string; cost: number | null }[];
+}) {
   await seat(["laura"]);
-  const boxes = Math.floor(input.boxes);
-  if (!(boxes > 0)) throw new Problem("Boxes must be more than zero.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.due)) throw new Problem("Pick the arrival date.");
-  await db.query("insert into public.incoming (vendor_id, product_id, boxes, due) values ($1, $2, $3, $4)", [input.vendorId, input.productId, boxes, input.due]);
+  const destination = input.destination.trim();
+  const po = input.po.trim();
+  if (input.flipped && !destination) throw new Problem("Where is this load going?");
+  if (input.flipped && !po) throw new Problem("Add the PO number.");
+  const lines = input.lines.map((l) => ({
+    productId: l.productId,
+    boxes: Math.floor(Number(l.boxes)),
+    unit: l.unit || "box",
+    cost: l.cost === null || l.cost === undefined || Number.isNaN(Number(l.cost)) ? null : Math.round(Number(l.cost) * 100) / 100,
+  }));
+  if (!lines.length) throw new Problem("Add a product.");
+  if (lines.some((l) => !l.productId || !(l.boxes > 0))) throw new Problem("Each product needs a quantity.");
+  if (lines.some((l) => l.cost !== null && !(l.cost >= 0))) throw new Problem("Price can’t be negative.");
+  if (input.flipped && lines.some((l) => l.cost === null)) throw new Problem("A flipped load needs a price on every product.");
+  const orderKey = crypto.randomUUID();
+  await tx(async (c) => {
+    for (const l of lines) {
+      await c.query(
+        `insert into public.incoming (order_key, vendor_id, product_id, boxes, unit, due, cost, flipped, destination, po_number)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [orderKey, input.vendorId, l.productId, l.boxes, l.unit, input.due, l.cost, input.flipped, input.flipped ? destination : null, input.flipped ? po : null]
+      );
+    }
+  });
+}
+
+async function retireProductLiveRun(productId: string) {
+  await seat(["laura"]);
+  const { rowCount } = await db.query(
+    "update public.products set active = false where id = $1 and kind = 'cheese' and active",
+    [productId]
+  );
+  if (!rowCount) throw new Problem("That cheese is already off the list.");
 }
 
 async function writeCheckLiveRun(input: { vendorId: string; number: string; billIds: string[] }) {
@@ -438,8 +502,19 @@ export async function splitPriceLive(input: { moveId: string; slices: { vendorId
   return attempt(() => splitPriceLiveRun(input));
 }
 
-export async function addIncomingLive(input: { vendorId: string; productId: string; boxes: number; due: string }): Promise<Result> {
+export async function addIncomingLive(input: {
+  vendorId: string;
+  due: string;
+  flipped: boolean;
+  destination: string;
+  po: string;
+  lines: { productId: string; boxes: number; unit: string; cost: number | null }[];
+}): Promise<Result> {
   return attempt(() => addIncomingLiveRun(input));
+}
+
+export async function retireProductLive(productId: string): Promise<Result> {
+  return attempt(() => retireProductLiveRun(productId));
 }
 
 export async function writeCheckLive(input: { vendorId: string; number: string; billIds: string[] }): Promise<Result> {

@@ -531,7 +531,7 @@ export const actions = {
 
   addIncoming(input: { vendorId: string; productId: ProductId; boxes: number; due: string }) {
     update((s) => {
-      s.incoming.push({ id: `in-${Date.now().toString(36)}`, ...input });
+      s.incoming.push({ id: `in-${Date.now().toString(36)}`, orderKey: `in-${Date.now().toString(36)}`, unit: "box", ...input });
     });
   },
 

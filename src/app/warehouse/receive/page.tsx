@@ -5,8 +5,8 @@ import { toast } from "@ui-sdk/react/toast";
 import { LiveWait } from "@/components/live-wait";
 import { BoxStepper, Card, Choose, Label, Page, Row, Tag, btn, cx } from "@/components/ui";
 import { receiveLive } from "@/app/live-actions";
-import { incomingOpen, onHand, productName, vendorName } from "@/lib/derive";
-import { boxes as boxesText, day, time } from "@/lib/format";
+import { incomingOpen, onHand, productName, sellingProducts, vendorName } from "@/lib/derive";
+import { boxes as boxesText, day, qty, time } from "@/lib/format";
 import { save, useLive } from "@/lib/live";
 
 export default function Receive() {
@@ -20,7 +20,7 @@ export default function Receive() {
   if (!s) return <LiveWait title="Receive" error={error} />;
 
   const today = s.moves.filter((m) => m.kind === "receive" && m.at.startsWith(s.today)).sort((a, b) => b.at.localeCompare(a.at));
-  const expected = incomingOpen(s);
+  const expected = incomingOpen(s, { stock: true });
   const ready = vendorId && productId && n;
 
   function pick(id: string) {
@@ -69,7 +69,7 @@ export default function Receive() {
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {o.due <= s.today ? <Tag tone="yolk">Due</Tag> : null}
-                  <span className="text-[15px] font-semibold tabular-nums">{o.boxes}</span>
+                  <span className="text-[15px] font-semibold tabular-nums">{qty(o.boxes, o.unit)}</span>
                 </span>
               </button>
             ))}
@@ -85,7 +85,7 @@ export default function Receive() {
           value={productId}
           onChange={(v) => { setProductId(v); setIncomingId(null); }}
           placeholder="Choose a product"
-          options={s.products.map((p) => ({ value: p.id, label: p.name }))}
+          options={sellingProducts(s).map((p) => ({ value: p.id, label: p.name }))}
         />
         <div className="flex items-center justify-between">
           <div>

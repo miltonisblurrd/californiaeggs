@@ -289,7 +289,7 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
               setAdding(null);
             }}
             placeholder="Choose"
-            options={s.products.filter((p) => !order.lines.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
+            options={s.products.filter((p) => p.active !== false && !order.lines.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
           />
         </div>
       ) : null}

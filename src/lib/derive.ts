@@ -72,8 +72,14 @@ export function unpricedDeliveries(s: DemoState) {
   return s.moves.filter((m) => m.kind === "receive" && m.cost === undefined).sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export function incomingOpen(s: DemoState) {
-  return s.incoming.filter((o) => !o.receivedAt).sort((a, b) => a.due.localeCompare(b.due));
+export function incomingOpen(s: DemoState, opts?: { stock?: boolean }) {
+  return s.incoming
+    .filter((o) => !o.receivedAt && !(opts?.stock && o.flipped))
+    .sort((a, b) => a.due.localeCompare(b.due) || a.orderKey.localeCompare(b.orderKey));
+}
+
+export function sellingProducts(s: DemoState) {
+  return s.products.filter((p) => p.active !== false);
 }
 
 export function billOpen(s: DemoState, billId: string) {

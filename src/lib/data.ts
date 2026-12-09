@@ -52,7 +52,14 @@ export const PRODUCTS: Product[] = [
   { id: "m-5doz", name: "M 5 dozen", price: 6, kind: "egg" },
   { id: "small-loose", name: "Small loose", price: 10, kind: "egg" },
   { id: "xl-4x5", name: "XL 4x5", price: 9, kind: "egg" },
-  { id: "cheese", name: "Cheese", price: 32, kind: "cheese" },
+  { id: "cheese", name: "Cheese", price: 32, kind: "cheese", unit: "case", active: false },
+  { id: "blocks-dg-cheddar", name: "Blocks DG cheddar and FD", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "blocks-dg-mj", name: "Blocks DG mj and FD", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "american-slice", name: "American Slice", price: 0, kind: "cheese", unit: "sleeve", altUnit: "case" },
+  { id: "swiss", name: "Swiss", price: 0, kind: "cheese", unit: "sleeve", altUnit: "case" },
+  { id: "fifty-fifty", name: "50/50", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
+  { id: "mj-shred", name: "Mj Shred", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
+  { id: "ched-shred", name: "Ched Shred", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
 ];
 
 export const VENDORS: Vendor[] = [
@@ -469,11 +476,11 @@ export function buildSeed(): DemoState {
     audits: [],
     payments,
     incoming: [
-      { id: "in-0", vendorId: "flugy", productId: "xl-loose", boxes: 30, due: TODAY, receivedAt: `${TODAY}T04:50:00` },
-      { id: "in-1", vendorId: "valley", productId: "large-loose", boxes: 40, due: TODAY },
-      { id: "in-2", vendorId: "hilltop", productId: "medium-loose", boxes: 300, due: "2026-11-19" },
-      { id: "in-3", vendorId: "sunrise", productId: "xl-ow", boxes: 120, due: "2026-11-24" },
-      { id: "in-4", vendorId: "flugy", productId: "xl-loose", boxes: 300, due: "2026-12-02" },
+      { id: "in-0", orderKey: "in-0", vendorId: "flugy", productId: "xl-loose", boxes: 30, unit: "box", due: TODAY, receivedAt: `${TODAY}T04:50:00` },
+      { id: "in-1", orderKey: "in-1", vendorId: "valley", productId: "large-loose", boxes: 40, unit: "box", due: TODAY },
+      { id: "in-2", orderKey: "in-2", vendorId: "hilltop", productId: "medium-loose", boxes: 300, unit: "box", due: "2026-11-19" },
+      { id: "in-3", orderKey: "in-3", vendorId: "sunrise", productId: "xl-ow", boxes: 120, unit: "box", due: "2026-11-24" },
+      { id: "in-4", orderKey: "in-4", vendorId: "flugy", productId: "xl-loose", boxes: 300, unit: "box", due: "2026-12-02" },
     ],
     bills: [
       { id: "bill-1", vendorId: "flugy", date: "2026-10-20", amount: 7480, moveIds: [], checkId: "chk-1" },

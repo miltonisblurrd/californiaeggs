@@ -48,8 +48,8 @@ export default function CoolerPage() {
               <Row
                 key={o.id}
                 left={productName(s, o.productId)}
-                sub={`${vendorName(s, o.vendorId)} · ${o.due === s.today ? "today" : day(o.due)}`}
-                right={<span className="font-semibold">{o.boxes}</span>}
+                sub={`${vendorName(s, o.vendorId)} · ${o.due === s.today ? "today" : day(o.due)}${o.flipped ? ` · flipped to ${o.destination}` : ""}`}
+                right={<span className="font-semibold">{o.flipped ? "Flip" : o.boxes}</span>}
               />
             ))}
           </div>

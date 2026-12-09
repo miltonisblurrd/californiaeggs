@@ -206,7 +206,7 @@ function CustomerSheet({ initial, forAlma, routeOptions, onClose }: { initial: C
               setAdding(null);
             }}
             placeholder="Choose"
-            options={s.products.filter((p) => !c.usualOrder.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
+            options={s.products.filter((p) => p.active !== false && !c.usualOrder.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
           />
         </section>
 
@@ -250,7 +250,7 @@ function CustomerSheet({ initial, forAlma, routeOptions, onClose }: { initial: C
               setPricing(null);
             }}
             placeholder="Choose"
-            options={s.products.filter((p) => !priced.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))}
+            options={s.products.filter((p) => p.active !== false && !priced.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))}
           />
         </section>}
 

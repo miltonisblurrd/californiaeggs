@@ -8,6 +8,10 @@ export type Product = {
   name: string;
   price: number;
   kind: "egg" | "cheese";
+  unit?: string;
+  altUnit?: string;
+  note?: string;
+  active?: boolean;
 };
 
 export type Vendor = { id: VendorId; name: string; kind?: "egg" | "cheese" };
@@ -24,10 +28,16 @@ export type Lot = {
 
 export type Incoming = {
   id: string;
+  orderKey: string;
   vendorId: VendorId;
   productId: ProductId;
   boxes: number;
+  unit: string;
   due: string;
+  cost?: number;
+  flipped?: boolean;
+  destination?: string;
+  po?: string;
   receivedAt?: string;
 };
 
