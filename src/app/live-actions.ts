@@ -498,6 +498,34 @@ export async function priceLive(input: { moveId: string; cost: number; vendorId?
   return attempt(() => priceLiveRun(input));
 }
 
+async function revisePriceLiveRun(input: { moveId: string; cost: number }) {
+  await seat(["laura"]);
+  const cost = Math.round(Number(input.cost) * 100) / 100;
+  if (!(cost > 0)) throw new Problem("Cost must be more than zero.");
+  await tx(async (c) => {
+    const { rows } = await c.query<{ kind: string; boxes: number }>(
+      "select kind, boxes from public.moves where id = $1 and kind in ('receive', 'count') and boxes > 0 and cost is not null for update",
+      [input.moveId]
+    );
+    const m = rows[0];
+    if (!m) throw new Problem("That line doesn’t have a price yet.");
+    const bill = await c.query<{ id: string; check_id: string | null }>(
+      "select b.id, b.check_id from public.bills b join public.bill_moves bm on bm.bill_id = b.id where bm.move_id = $1 for update",
+      [input.moveId]
+    );
+    if (bill.rows.some((b) => b.check_id)) throw new Problem("That price is already on a check.");
+    await c.query("update public.moves set cost = $2 where id = $1", [input.moveId, cost]);
+    await c.query("update public.lots set cost = $2 where move_id = $1", [input.moveId, cost]);
+    for (const b of bill.rows) {
+      await c.query("update public.bills set amount = $2 where id = $1", [b.id, Math.round(m.boxes * cost * 100) / 100]);
+    }
+  });
+}
+
+export async function revisePriceLive(input: { moveId: string; cost: number }): Promise<Result> {
+  return attempt(() => revisePriceLiveRun(input));
+}
+
 export async function splitPriceLive(input: { moveId: string; slices: { vendorId: string; boxes: number; cost: number }[] }): Promise<Result> {
   return attempt(() => splitPriceLiveRun(input));
 }

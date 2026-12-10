@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
 import { LiveWait } from "@/components/live-wait";
-import { BoxStepper, Card, Choose, Label, MoneyField, Notice, Page, Row, Sheet, Tag, btn } from "@/components/ui";
-import { priceLive, splitPriceLive } from "@/app/live-actions";
+import { BoxStepper, Card, Choose, Label, MoneyField, Notice, Page, Sheet, Tag, btn } from "@/components/ui";
+import { priceLive, revisePriceLive, splitPriceLive } from "@/app/live-actions";
 import { productName, vendorName } from "@/lib/derive";
 import { day, money, time } from "@/lib/format";
 import { save, useLive } from "@/lib/live";
@@ -37,9 +37,9 @@ export default function LauraPrices() {
     .sort((a, b) => a.at.localeCompare(b.at));
   const priced = s.moves
     .filter((m) => (m.kind === "receive" || m.kind === "count") && m.boxes > 0 && m.cost !== undefined)
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 8);
-  const open = waiting.find((m) => m.id === openId);
+    .sort((a, b) => a.productId.localeCompare(b.productId) || a.at.localeCompare(b.at));
+  const open = s.moves.find((m) => m.id === openId);
+  const editing = !!open && open.cost !== undefined;
   const vendor = open?.vendorId ?? vendorId ?? undefined;
   const before = open ? lastPaid(s, open.productId, vendor) : undefined;
 
@@ -58,7 +58,7 @@ export default function LauraPrices() {
   function start(m: Move) {
     setOpenId(m.id);
     setVendorId(m.vendorId ?? null);
-    setCost(lastPaid(s!, m.productId, m.vendorId)?.cost ?? null);
+    setCost(m.cost ?? lastPaid(s!, m.productId, m.vendorId)?.cost ?? null);
     setSlices(m.vendorId ? [] : [blankSlice()]);
   }
 
@@ -80,11 +80,11 @@ export default function LauraPrices() {
             slices: slices.map((slice) => ({ vendorId: slice.vendorId!, boxes: slice.boxes!, cost: slice.cost! })),
           });
         })
-      : await save(() => priceLive({ moveId: open.id, cost: cost!, vendorId: vendor! }));
+      : await save(() => (editing ? revisePriceLive({ moveId: open.id, cost: cost! }) : priceLive({ moveId: open.id, cost: cost!, vendorId: vendor! })));
     setBusy(false);
     if (!ok) return;
     const splitTotal = slices.reduce((n, slice) => n + (slice.boxes ?? 0) * (slice.cost ?? 0), 0);
-    toast("Price saved", {
+    toast(editing ? "Price updated" : "Price saved", {
       description: splitting
         ? slices.length === 1
           ? `${open.boxes} boxes of ${productName(s, open.productId)} at ${money(slices[0].cost!)} from ${vendorName(s, slices[0].vendorId ?? undefined)}. No bill — already in the cooler.`
@@ -127,15 +127,18 @@ export default function LauraPrices() {
 
       {priced.length ? (
         <Card>
-          <Label>Recently priced</Label>
+          <Label>Priced</Label>
           <div className="mt-1">
             {priced.map((m) => (
-              <Row
-                key={m.id}
-                left={productName(s, m.productId)}
-                sub={`${vendorName(s, m.vendorId)} · ${day(m.at)} · ${m.boxes} boxes`}
-                right={<span className="font-semibold">{money(m.cost!)}</span>}
-              />
+              <button key={m.id} onClick={() => start(m)} className="flex w-full items-center justify-between gap-3 border-b border-line/70 py-3 text-left last:border-0">
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold">{productName(s, m.productId)}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {vendorName(s, m.vendorId)} · {day(m.at)} · {m.boxes} boxes
+                  </span>
+                </span>
+                <span className="shrink-0 text-[15px] font-semibold tabular-nums">{money(m.cost!)}</span>
+              </button>
             ))}
           </div>
         </Card>
@@ -220,7 +223,7 @@ export default function LauraPrices() {
             ) : null}
             {open.kind === "count" ? <p className="text-xs text-muted">Boxes from the count are already paid for, so this doesn’t add a bill.</p> : null}
             <button className={btn.primary} disabled={!cost || !vendor || busy} onClick={submit}>
-              {busy ? "Saving…" : "Save price"}
+              {busy ? "Saving…" : editing ? "Update price" : "Save price"}
             </button>
           </div>
         ) : null}
