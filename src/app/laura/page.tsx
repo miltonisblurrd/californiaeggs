@@ -130,15 +130,20 @@ export default function LauraPrices() {
           <Label>Priced</Label>
           <div className="mt-1">
             {priced.map((m) => (
-              <button key={m.id} onClick={() => start(m)} className="flex w-full items-center justify-between gap-3 border-b border-line/70 py-3 text-left last:border-0">
+              <div key={m.id} className="flex w-full items-center justify-between gap-3 border-b border-line/70 py-3 last:border-0">
                 <span className="min-w-0">
                   <span className="block truncate text-[15px] font-semibold">{productName(s, m.productId)}</span>
                   <span className="block truncate text-xs text-muted">
-                    {vendorName(s, m.vendorId)} · {day(m.at)} · {m.boxes} boxes
+                    {vendorName(s, m.vendorId)} · {day(m.at)} · {m.boxes} boxes at {money(m.cost!)} = {money(m.boxes * m.cost!)}
                   </span>
                 </span>
-                <span className="shrink-0 text-[15px] font-semibold tabular-nums">{money(m.cost!)}</span>
-              </button>
+                <span className="flex shrink-0 items-center gap-2">
+                  <button className="press inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-muted" onClick={() => start(m)}>
+                    Edit
+                  </button>
+                  <span className="text-[15px] font-semibold tabular-nums">{money(m.cost!)}</span>
+                </span>
+              </div>
             ))}
           </div>
         </Card>
