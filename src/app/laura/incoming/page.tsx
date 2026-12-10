@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
 import { LiveWait } from "@/components/live-wait";
 import { BoxStepper, Card, Choose, Label, Page, Row, Sheet, Tag, btn } from "@/components/ui";
-import { addIncomingLive, retireProductLive } from "@/app/live-actions";
+import { addIncomingLive } from "@/app/live-actions";
 import { incomingOpen, productName, sellingProducts, vendorName } from "@/lib/derive";
 import { day, money, qty } from "@/lib/format";
 import { save, useLive } from "@/lib/live";
@@ -40,7 +40,6 @@ export default function LauraIncoming() {
   if (!s) return <LiveWait title="Incoming" error={error} />;
 
   const catalog = sellingProducts(s);
-  const cheese = catalog.filter((p) => p.kind === "cheese");
   const open = incomingOpen(s);
   const groups = [...new Map(open.map((o) => [o.orderKey, o])).values()];
   const received = s.incoming.filter((o) => o.receivedAt).sort((a, b) => b.receivedAt!.localeCompare(a.receivedAt!)).slice(0, 8);
@@ -101,11 +100,6 @@ export default function LauraIncoming() {
     });
     setAdding(false);
     reset();
-  }
-
-  async function retire(id: string) {
-    const ok = await save(() => retireProductLive(id));
-    if (ok && s) toast("Taken off the list", { description: `${productName(s, id)} won’t show on new orders.` });
   }
 
   return (
@@ -169,27 +163,6 @@ export default function LauraIncoming() {
           </div>
         </Card>
       ) : null}
-
-      <Card>
-        <Label>Cheese we sell</Label>
-        <p className="mt-1 text-xs text-muted">Take one off the list when you stop selling it. Old orders keep the name.</p>
-        <div className="mt-1">
-          {cheese.map((p) => (
-            <div key={p.id} className="flex items-center justify-between gap-3 border-b border-line/70 py-2.5 last:border-0">
-              <span className="min-w-0">
-                <span className="block text-[15px]">{p.name}</span>
-                <span className="block text-xs text-muted">
-                  {p.altUnit ? `${p.unit} or ${p.altUnit}` : p.unit}
-                  {p.note ? ` · ${p.note}` : ""}
-                </span>
-              </span>
-              <button className={btn.ghost} onClick={() => retire(p.id)}>
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      </Card>
 
       <Sheet open={adding} onOpenChange={setAdding} title="Add an order" description="One vendor, as many products as the order has. Leave price blank when it’s still TBD.">
         <div className="flex flex-col gap-4">
