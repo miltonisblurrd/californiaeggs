@@ -48,6 +48,7 @@ export const PRODUCTS: Product[] = [
   { id: "large-brown", name: "Large brown", price: 18, kind: "egg" },
   { id: "large-bc", name: "Large BC", price: 16, kind: "egg" },
   { id: "medium-loose", name: "Medium loose", price: 12, kind: "egg" },
+  { id: "med-loose-skid-5x6", name: "Med Loose Skid 5 x 6", price: 0, kind: "egg", unit: "skid" },
   { id: "medium-c", name: "Medium C", price: 14, kind: "egg" },
   { id: "m-5doz", name: "M 5 dozen", price: 6, kind: "egg" },
   { id: "small-loose", name: "Small loose", price: 10, kind: "egg" },
@@ -60,6 +61,20 @@ export const PRODUCTS: Product[] = [
   { id: "fifty-fifty", name: "50/50", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
   { id: "mj-shred", name: "Mj Shred", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
   { id: "ched-shred", name: "Ched Shred", price: 0, kind: "cheese", unit: "bag", altUnit: "case" },
+  { id: "block-dg-ched", name: "Block DG Ched", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "block-fd-ched", name: "Block FD Ched", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "block-dg-mj", name: "Block DG MJ", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "block-fd-mj", name: "Block FD MJ", price: 0, kind: "cheese", unit: "lb", note: "Each block is about 41 to 45 lb" },
+  { id: "fifty-fifty-bag", name: "50/50 Bag", price: 0, kind: "cheese", unit: "bag" },
+  { id: "fifty-fifty-case", name: "50/50 Case", price: 0, kind: "cheese", unit: "case" },
+  { id: "american-sleeve", name: "American sleeve", price: 0, kind: "cheese", unit: "sleeve" },
+  { id: "american-case", name: "American Case", price: 0, kind: "cheese", unit: "case" },
+  { id: "shred-ched-bag", name: "Shred Ched Bag", price: 0, kind: "cheese", unit: "bag" },
+  { id: "shred-ched-case", name: "Shred Ched Case", price: 0, kind: "cheese", unit: "case" },
+  { id: "shred-mj-bag", name: "Shred MJ Bag", price: 0, kind: "cheese", unit: "bag" },
+  { id: "shred-mj-case", name: "Shred MJ Case", price: 0, kind: "cheese", unit: "case" },
+  { id: "swiss-sleeve", name: "Swiss sleeve", price: 0, kind: "cheese", unit: "sleeve" },
+  { id: "swiss-case", name: "Swiss Case", price: 0, kind: "cheese", unit: "case" },
 ];
 
 export const VENDORS: Vendor[] = [
