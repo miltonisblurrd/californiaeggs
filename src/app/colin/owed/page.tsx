@@ -5,9 +5,12 @@ import { toast } from "@ui-sdk/react/toast";
 import { Big, Card, Label, MoneyField, Notice, Page, Segments, Sheet, Tag, TextField, btn, cx } from "@/components/ui";
 import { balances, customerBalance, customerLedger, customerOf } from "@/lib/derive";
 import { day, money } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { recordPaymentLive } from "@/app/live-actions";
+import { save, useLive } from "@/lib/live";
+import type { DemoState } from "@/lib/types";
 
-function driverWhen(s: ReturnType<typeof useDemo>, routeNo: number) {
+function driverWhen(s: DemoState, routeNo: number) {
   const routes = s.routes.filter((r) => r.number === routeNo).sort((a, b) => a.date.localeCompare(b.date));
   const next = routes.find((r) => r.date >= s.today) ?? routes[routes.length - 1];
   return next ? `${day(next.date)} · ${next.driver}` : "No driver";
@@ -29,12 +32,13 @@ function ageText(days: number) {
 }
 
 export default function Owed() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  const [open, setOpen] = useState<string | null>(null);
+  const [age, setAge] = useState(0);
+  if (!s) return <LiveWait title="Owed" error={error} />;
   const list = balances(s);
   const total = list.reduce((n, b) => n + b.balance, 0);
   const over30 = list.filter((b) => b.days > 30);
-  const [open, setOpen] = useState<string | null>(null);
-  const [age, setAge] = useState(0);
   const shown = list.filter((b) => b.days > age);
 
   return (
@@ -91,15 +95,16 @@ export default function Owed() {
 }
 
 function Account({ customerId, onClose }: { customerId: string; onClose: () => void }) {
-  const s = useDemo();
+  const { s } = useLive();
+  const [amount, setAmount] = useState<number | null>(null);
+  const [method, setMethod] = useState<"cash" | "check">("check");
+  const [checkNo, setCheckNo] = useState("");
+  if (!s) return null;
   const c = customerOf(s, customerId);
   const { balance } = customerBalance(s, customerId);
   const ledger = customerLedger(s, customerId);
   const lastCharge = [...ledger].reverse().find((e) => e.kind !== "payment");
   const lastPaid = [...ledger].reverse().find((e) => e.kind === "payment");
-  const [amount, setAmount] = useState<number | null>(null);
-  const [method, setMethod] = useState<"cash" | "check">("check");
-  const [checkNo, setCheckNo] = useState("");
   const ready = !!amount && amount > 0 && (method === "cash" || checkNo.trim());
 
   let running = 0;
@@ -174,9 +179,10 @@ function Account({ customerId, onClose }: { customerId: string; onClose: () => v
           <button
             className={btn.primary}
             disabled={!ready}
-            onClick={() => {
-              actions.recordPayment({ customerId, amount: amount!, method, checkNo: method === "check" ? checkNo.trim() : undefined });
-              toast(`${money(amount!)} from ${c.name}`, { description: `Now owes ${money(Math.max(0, balance - amount!))}.` });
+            onClick={async () => {
+              const paid = amount!;
+              if (!(await save(() => recordPaymentLive({ customerId, amount: paid, method, checkNo: method === "check" ? checkNo.trim() : undefined })))) return;
+              toast(`${money(paid)} from ${c.name}`, { description: `Now owes ${money(Math.max(0, balance - paid))}.` });
               setAmount(null);
               setCheckNo("");
             }}

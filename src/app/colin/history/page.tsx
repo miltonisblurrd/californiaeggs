@@ -6,14 +6,16 @@ import { InvoicePaper } from "@/components/invoice-paper";
 import { Card, Page, Segments, Sheet, Tag, TextField } from "@/components/ui";
 import { customerOf, invoiceTotal, routeOf, routeSheet, statusLabel } from "@/lib/derive";
 import { METHOD, day, money, time } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 
 
 export default function History() {
-  const s = useDemo();
+  const { s, error } = useLive();
   const [view, setView] = useState<"invoices" | "routes">("invoices");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<number | null>(null);
+  if (!s) return <LiveWait title="History" error={error} />;
   const q = query.trim().toLowerCase();
 
   const invoices = s.invoices

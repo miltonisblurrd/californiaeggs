@@ -6,11 +6,14 @@ import { toast } from "@ui-sdk/react/toast";
 import { BoxStepper, Card, Label, MoneyField, Notice, Page, Row, Tag, TextField, btn, cx } from "@/components/ui";
 import { customerOf, routeInvoices, routeSheet, statusLabel } from "@/lib/derive";
 import { day, money, when } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { auditRouteLive } from "@/app/live-actions";
+import { save, useLive } from "@/lib/live";
 import type { Route } from "@/lib/types";
 
 export default function Audit() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Audit" error={error} />;
   const waiting = s.routes.filter((r) => r.status === "back" || r.status === "checkedIn").sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
   const done = s.routes.filter((r) => r.status === "audited" || r.status === "entered");
 
@@ -52,15 +55,16 @@ export default function Audit() {
 }
 
 function BagCard({ route }: { route: Route }) {
-  const s = useDemo();
-  const sheet = routeSheet(s, route.id);
-  const roa = route.roa?.amount ?? 0;
-  const expected = sheet.cash.amount + sheet.checks.amount + roa;
+  const { s } = useLive();
+  const sheet = s ? routeSheet(s, route.id) : null;
   const [open, setOpen] = useState(false);
   const [cash, setCash] = useState<number | null>(null);
-  const [checks, setChecks] = useState<number | null>(sheet.checks.count);
+  const [checks, setChecks] = useState<number | null>(sheet?.checks.count ?? null);
   const [checkAmount, setCheckAmount] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  if (!s || !sheet) return null;
+  const roa = route.roa?.amount ?? 0;
+  const expected = sheet.cash.amount + sheet.checks.amount + roa;
   const counted = (cash ?? 0) + (checkAmount ?? 0);
   const diff = counted - expected;
   const ready = cash !== null && checkAmount !== null;
@@ -76,7 +80,7 @@ function BagCard({ route }: { route: Route }) {
       confirmLabel: "Mark audited",
     });
     if (!yes) return;
-    actions.auditRoute(route.id, { cash: cash ?? 0, checks: checks ?? 0, checkAmount: checkAmount ?? 0, note: note.trim() });
+    if (!(await save(() => auditRouteLive(route.id, { cash: cash ?? 0, checks: checks ?? 0, checkAmount: checkAmount ?? 0, note: note.trim() })))) return;
     toast(`${route.driver}'s bag audited`, { description: "It’s on Kelly’s list now. Add it to a deposit when you go to the bank." });
   }
 

@@ -8,7 +8,7 @@ import { checkPassword, isSeat, SEAT_HOME, SESSION_COOKIE, SESSION_MAX_AGE, sess
 const SEAT_PATHS: Record<Seat, (path: string) => boolean> = {
   warehouse: (p) => p.startsWith("/warehouse"),
   laura: (p) => p.startsWith("/laura"),
-  colin: (p) => p === "/colin/friday" || p === "/colin/cooler" || p === "/colin/customers",
+  colin: (p) => p.startsWith("/colin"),
   alma: (p) => p.startsWith("/alma"),
   driver: (p) => p.startsWith("/driver"),
 };

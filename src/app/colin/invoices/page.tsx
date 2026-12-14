@@ -4,11 +4,14 @@ import { toast } from "@ui-sdk/react/toast";
 import { Big, Card, Gauge, Label, Notice, Page, btn } from "@/components/ui";
 import { completeness, customerOf, invoiceTotal, routeOf } from "@/lib/derive";
 import { money } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { fixDuplicateLive } from "@/app/live-actions";
+import { save, useLive } from "@/lib/live";
 import type { Invoice } from "@/lib/types";
 
 export default function Invoices() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Invoices" error={error} />;
   const c = completeness(s);
   const accounted = c.entered.length;
   const shouldBeIn = c.created - c.stillOut.length;
@@ -43,8 +46,8 @@ export default function Invoices() {
               <p className="mt-1 text-sm text-bad">In QuickBooks {i.enteredCount} times. Sales are overstated by {money(invoiceTotal(i) * (i.enteredCount - 1))}.</p>
               <button
                 className={`${btn.secondary} mt-3 w-full`}
-                onClick={() => {
-                  actions.fixDuplicate(i.number);
+                onClick={async () => {
+                  if (!(await save(() => fixDuplicateLive(i.number)))) return;
                   toast(`Invoice ${i.number} fixed`, { description: "Now entered once." });
                 }}
               >
@@ -74,7 +77,8 @@ function Group({ title, list, hint }: { title: string; list: Invoice[]; hint: st
 }
 
 function InvoiceLine({ inv }: { inv: Invoice }) {
-  const s = useDemo();
+  const { s } = useLive();
+  if (!s) return null;
   const r = routeOf(s, inv.routeId);
   return (
     <div className="flex items-center justify-between gap-3">

@@ -94,6 +94,9 @@ export const PEOPLE = {
 
 export const DRIVERS = ["Junior", "Ruben", "Luis", "Manny", "Ernesto"];
 
+/** Drivers who sign in and show up for Alma. The rest of the schedule stays out of the live screens. */
+export const LIVE_DRIVERS = ["Junior"];
+
 const FRIDAY_SHEET: Record<string, number> = {
   "jumbo-carton": 9,
   "jumbo-loose": 9,

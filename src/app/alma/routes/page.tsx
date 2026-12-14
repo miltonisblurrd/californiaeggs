@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { LiveWait } from "@/components/live-wait";
 import { Bar, Card, Label, Page, Tag, btn } from "@/components/ui";
-import { dayRoutes, nextServiceDay, routeInvoices, routeOrders, routeTally, statusLabel } from "@/lib/derive";
+import { dayRoutes, nextServiceDay, routeDates, routeInvoices, routeOrders, routeTally, statusLabel } from "@/lib/derive";
 import { day } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { actions } from "@/lib/store";
@@ -14,7 +14,7 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 export default function AlmaRoutes() {
   const { s, error } = useLive();
   if (!s) return <LiveWait title="Routes" error={error} />;
-  const dates = [...new Set(s.routes.map((r) => r.date))].sort();
+  const dates = routeDates(s);
   const selected = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : dates.find((d) => d > s.today) ?? nextServiceDay(s.today);
   const [y, mo, d] = selected.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];

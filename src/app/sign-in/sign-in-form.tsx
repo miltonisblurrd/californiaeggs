@@ -23,7 +23,7 @@ export function SignInForm({ initial, next }: { initial: Seat; next: string }) {
             { value: "laura", label: "Laura" },
             { value: "colin", label: "Colin" },
             { value: "alma", label: "Alma" },
-            { value: "driver", label: "Driver" },
+            { value: "driver", label: "Junior" },
           ]}
         />
         <label className="flex flex-col gap-1.5">

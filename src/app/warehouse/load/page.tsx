@@ -6,6 +6,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { LiveWait } from "@/components/live-wait";
 import { Card, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
 import { loadRouteLive } from "@/app/live-actions";
+import { LIVE_DRIVERS } from "@/lib/data";
 import { dayRoutes, nextServiceDay, onHand, routeInvoices, routeTally, statusLabel } from "@/lib/derive";
 import { day, time } from "@/lib/format";
 import { save, useLive } from "@/lib/live";
@@ -15,7 +16,7 @@ export default function Load() {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   if (!s) return <LiveWait title="Load" error={error} />;
-  const behind = s.routes.filter((r) => r.date < s.today && r.status === "ready");
+  const behind = s.routes.filter((r) => LIVE_DRIVERS.includes(r.driver) && r.date < s.today && r.status === "ready");
   const routes = [...behind, ...dayRoutes(s, s.today), ...dayRoutes(s, nextServiceDay(s.today)).filter((r) => r.status !== "calling")];
 
   async function load(routeId: string) {

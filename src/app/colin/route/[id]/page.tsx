@@ -6,12 +6,14 @@ import { RouteSheetCard } from "@/components/route-sheet";
 import { Card, Label, Notice } from "@/components/ui";
 import { customerOf, routeInvoices, statusLabel } from "@/lib/derive";
 import { METHOD, day, money } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 
 
 export default function RouteRecord() {
   const { id } = useParams<{ id: string }>();
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Route" error={error} />;
   const route = s.routes.find((r) => r.id === id);
   const audit = s.audits.find((a) => a.routeId === id);
 
@@ -32,7 +34,7 @@ export default function RouteRecord() {
               {day(route.date)} · {statusLabel(route.status)}
             </p>
           </div>
-          <RouteSheetCard routeId={route.id} />
+          <RouteSheetCard s={s} routeId={route.id} />
           <Link href={`/colin/print/${route.id}`} className="text-center text-sm font-medium text-muted underline">
             Print paper copies of these invoices
           </Link>

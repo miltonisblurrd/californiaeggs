@@ -7,6 +7,7 @@ import { LiveWait } from "@/components/live-wait";
 import { Card, Label, Notice, Page, Row, Sheet, Tag, btn, cx } from "@/components/ui";
 import { checkInLive } from "@/app/live-actions";
 import { day, time } from "@/lib/format";
+import { LIVE_DRIVERS } from "@/lib/data";
 import { productName, routeReturns, routeSheet } from "@/lib/derive";
 import { save, useLive } from "@/lib/live";
 import type { DemoState } from "@/lib/types";
@@ -18,7 +19,7 @@ export default function CheckIn() {
   const { s, error } = useLive();
   const [openId, setOpenId] = useState<string | null>(null);
   if (!s) return <LiveWait title="Check in" error={error} />;
-  const cameBack = s.routes.filter((r) => ["back", "checkedIn", "audited", "entered"].includes(r.status));
+  const cameBack = s.routes.filter((r) => LIVE_DRIVERS.includes(r.driver) && ["back", "checkedIn", "audited", "entered"].includes(r.status));
   const waiting = cameBack.filter((r) => !r.managerSigned).sort((a, b) => a.number - b.number);
   const done = cameBack.filter((r) => r.managerSigned).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number).slice(0, 20);
 

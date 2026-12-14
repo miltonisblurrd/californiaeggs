@@ -3,11 +3,13 @@
 import { COMPANY } from "@/lib/data";
 import { customerOf, invoiceTotal, productKind, productName, routeOf } from "@/lib/derive";
 import { day, money } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 import type { Invoice } from "@/lib/types";
 
 export function InvoicePaper({ inv }: { inv: Invoice }) {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Invoice" error={error} />;
   const c = customerOf(s, inv.customerId);
   const r = routeOf(s, inv.routeId);
   const cases = inv.lines.reduce((n, l) => n + l.boxes, 0);

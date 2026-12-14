@@ -6,11 +6,13 @@ import { InvoicePaper } from "@/components/invoice-paper";
 import { Notice, btn } from "@/components/ui";
 import { routeInvoices } from "@/lib/derive";
 import { day } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 
 export default function PrintRoute() {
   const { route: id } = useParams<{ route: string }>();
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Print" error={error} />;
   const route = s.routes.find((r) => r.id === id);
   const invoices = route ? routeInvoices(s, route.id) : [];
 

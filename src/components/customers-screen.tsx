@@ -6,7 +6,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { BoxStepper, Choose, Label, MoneyField, Page, Segments, Sheet, Tag, TextField, btn, cx } from "./ui";
 import { addDays, coolerRows, customerBalance, productName } from "@/lib/derive";
 import { day, money } from "@/lib/format";
-import { SCHEDULE } from "@/lib/data";
+import { LIVE_DRIVERS, SCHEDULE } from "@/lib/data";
 import { saveCustomerLive } from "@/app/live-actions";
 import { save, useLive } from "@/lib/live";
 import type { Customer, DemoState } from "@/lib/types";
@@ -14,7 +14,7 @@ import { LiveWait } from "./live-wait";
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri"];
 const ROUTES = Object.entries(SCHEDULE).flatMap(([day, routes]) =>
-  routes.map((r) => ({ number: r.number, driver: r.driver, day: DAY_NAMES[Number(day)] })),
+  routes.filter((r) => LIVE_DRIVERS.includes(r.driver)).map((r) => ({ number: r.number, driver: r.driver, day: DAY_NAMES[Number(day)] })),
 );
 
 function routeOf(number: number) {
@@ -38,6 +38,7 @@ export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
   });
 
   const list = s.customers
+    .filter((c) => ROUTES.some((r) => r.number === c.routeNo))
     .filter((c) => route === "all" || String(c.routeNo) === route)
     .filter((c) => !query.trim() || `${c.name} ${c.city}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => a.routeNo - b.routeNo || a.stop - b.stop);
@@ -64,7 +65,7 @@ export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
   return (
     <Page
       title="Customers"
-      sub={forAlma ? `${s.customers.length} customers` : `${s.customers.length} customers on 19 routes`}
+      sub={`${s.customers.filter((c) => ROUTES.some((r) => r.number === c.routeNo)).length} customers · ${ROUTES.length} routes`}
       action={
         <button className={cx(btn.secondary, "min-h-10 px-4")} onClick={addNew}>
           Add

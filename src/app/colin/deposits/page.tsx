@@ -4,15 +4,18 @@ import { useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
 import { Big, Card, Label, Notice, Page, Row, btn, cx } from "@/components/ui";
 import { day, money } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { makeDepositLive } from "@/app/live-actions";
+import { save, useLive } from "@/lib/live";
 
 export default function Deposits() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  const [picked, setPicked] = useState<string[] | null>(null);
+  if (!s) return <LiveWait title="Deposits" error={error} />;
   const deposited = new Set(s.deposits.flatMap((d) => d.bags.map((b) => b.routeId)));
   const ready = s.routes
     .filter((r) => (r.status === "audited" || r.status === "entered") && !deposited.has(r.id))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const [picked, setPicked] = useState<string[] | null>(null);
   const chosen = picked ?? ready.map((r) => r.id);
   const audits = s.audits.filter((a) => chosen.includes(a.routeId));
   const cash = audits.reduce((n, a) => n + a.cash, 0);
@@ -21,8 +24,8 @@ export default function Deposits() {
   const last = history[0];
   const since = last ? Math.round((new Date(`${s.today}T12:00:00`).getTime() - new Date(`${last.date}T12:00:00`).getTime()) / 86400000) : 0;
 
-  function deposit() {
-    actions.makeDeposit(chosen);
+  async function deposit() {
+    if (!(await save(() => makeDepositLive(chosen)))) return;
     toast("Deposit recorded", { description: `${money(cash + checks)} · ${chosen.length} ${chosen.length === 1 ? "bag" : "bags"}.` });
     setPicked(null);
   }

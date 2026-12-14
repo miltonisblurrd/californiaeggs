@@ -4,9 +4,9 @@ import { cookies } from "next/headers";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/db";
 import { readSession, SESSION_COOKIE, type Seat } from "@/lib/session";
-import { SCHEDULE } from "@/lib/data";
+import { LIVE_DRIVERS, SCHEDULE } from "@/lib/data";
 import { nextServiceDay, weekday } from "@/lib/derive";
-import type { Bill, Count, Customer, Incoming, Invoice, Line, Lot, Move, Order, PayMethod, Payment, Product, Route, VendorCheck } from "@/lib/types";
+import type { Audit, Bill, Count, Customer, Deposit, Incoming, Invoice, Line, Lot, Move, Order, PayMethod, Payment, Product, Route, VendorCheck } from "@/lib/types";
 
 const TZ = "America/Los_Angeles";
 const local = (col: string) => `to_char(${col} at time zone '${TZ}', 'YYYY-MM-DD"T"HH24:MI:SS')`;
@@ -30,6 +30,8 @@ export type Live = {
   orders: Order[];
   invoices: Invoice[];
   payments: Payment[];
+  audits: Audit[];
+  deposits: Deposit[];
 };
 
 class Problem extends Error {}
@@ -89,7 +91,7 @@ async function ensureRoutes(today: string) {
   }
   const { rows } = await db.query<{ id: string }>("select id from public.routes where date = any($1::date[])", [dates]);
   const have = new Set(rows.map((r) => r.id));
-  const missing = dates.flatMap((date) => (SCHEDULE[weekday(date)] ?? []).map((p) => ({ ...p, date, id: `r${p.number}-${date}` }))).filter((r) => !have.has(r.id));
+  const missing = dates.flatMap((date) => (SCHEDULE[weekday(date)] ?? []).filter((p) => LIVE_DRIVERS.includes(p.driver)).map((p) => ({ ...p, date, id: `r${p.number}-${date}` }))).filter((r) => !have.has(r.id));
   if (!missing.length) return;
   await tx(async (c) => {
     for (const r of missing) {
@@ -109,7 +111,8 @@ async function loadLiveRun(): Promise<Live> {
   await seat(["warehouse", "laura", "colin", "alma", "driver"]);
   const now = await db.query<{ d: string }>(`select to_char(now() at time zone '${TZ}', 'YYYY-MM-DD') d`);
   await ensureRoutes(now.rows[0].d);
-  const [today, products, vendors, lots, moves, incoming, bills, checks, counts, customers, routes, orders, invoices, payments] = await Promise.all([
+  const drivers = `driver in (${LIVE_DRIVERS.map((d) => `'${d.replace(/'/g, "''")}'`).join(",")})`;
+  const [today, products, vendors, lots, moves, incoming, bills, checks, counts, customers, routes, orders, invoices, payments, audits, deposits] = await Promise.all([
     Promise.resolve(now),
     db.query(`select id, name, kind, sell_price, unit, alt_unit, note, active from public.products order by
       array_position(array['jumbo-carton','jumbo-loose','jl-brown','xl-loose','xl-carton','xl-ow','xl-owb','xl-brown','large-loose','large-carton','large-brown','large-bc','medium-loose','medium-c','m-5doz','small-loose','xl-4x5'], id), kind, name`),
@@ -128,10 +131,15 @@ async function loadLiveRun(): Promise<Live> {
     db.query(`select id, name, city, phone, route_no, stop, standing, usual, terms, usual_order, prices, opening_balance,
       to_char(opening_since, 'YYYY-MM-DD') opening_since, open_tally from public.customers order by route_no, stop, name`),
     db.query(`select id, number, to_char(date, 'YYYY-MM-DD') date, driver, status, roa_count, roa_amount, driver_signed, driver_signature,
-      manager_signed, manager_signature, ${local("loaded_at")} loaded_at, ${local("back_at")} back_at from public.routes order by date, number`),
-    db.query(`select route_id, customer_id, lines, swap, called, extra, outcome from public.orders`),
-    db.query(`select number, route_id, customer_id, to_char(date, 'YYYY-MM-DD') date, lines, prices, swap, status, result, entered_count from public.invoices order by number`),
+      manager_signed, manager_signature, ${local("loaded_at")} loaded_at, ${local("back_at")} back_at from public.routes where ${drivers} order by date, number`),
+    db.query(`select route_id, customer_id, lines, swap, called, extra, outcome from public.orders where route_id in (select id from public.routes where ${drivers})`),
+    db.query(`select number, route_id, customer_id, to_char(date, 'YYYY-MM-DD') date, lines, prices, swap, status, result, entered_count from public.invoices where route_id in (select id from public.routes where ${drivers}) order by number`),
     db.query(`select id, customer_id, amount, method, check_no, ${local("at")} at, by, route_id from public.payments order by at`),
+    db.query(`select route_id, cash, checks, check_amount, note, ${local("at")} at from public.audits`),
+    db.query(`select d.id, to_char(d.date, 'YYYY-MM-DD') date, d.cash, d.check_count, d.check_amount,
+      coalesce(json_agg(json_build_object('routeId', r.id, 'driver', r.driver, 'date', to_char(r.date, 'YYYY-MM-DD'))) filter (where r.id is not null), '[]') bags
+      from public.deposits d left join public.deposit_routes dr on dr.deposit_id = d.id left join public.routes r on r.id = dr.route_id
+      group by d.id order by d.date`),
   ]);
 
   return {
@@ -267,6 +275,22 @@ async function loadLiveRun(): Promise<Live> {
       at: r.at,
       by: r.by,
       routeId: r.route_id ?? undefined,
+    })),
+    audits: audits.rows.map((r) => ({
+      routeId: r.route_id,
+      cash: Number(r.cash),
+      checks: r.checks,
+      checkAmount: Number(r.check_amount),
+      note: r.note,
+      at: r.at,
+    })),
+    deposits: deposits.rows.map((r) => ({
+      id: String(r.id),
+      date: r.date,
+      bags: r.bags,
+      cash: Number(r.cash),
+      checkCount: r.check_count,
+      checkAmount: Number(r.check_amount),
     })),
   };
 }
@@ -744,7 +768,7 @@ async function saveCustomerLiveRun(input: Customer) {
   const city = input.city.trim();
   if (!name || !city) throw new Problem("Add a name and a city.");
   const routeNo = Math.floor(Number(input.routeNo));
-  if (!Object.values(SCHEDULE).flat().some((r) => r.number === routeNo)) throw new Problem("Pick a driver.");
+  if (!Object.values(SCHEDULE).flat().some((r) => r.number === routeNo && LIVE_DRIVERS.includes(r.driver))) throw new Problem("Pick a driver.");
   if (!METHODS.includes(input.usual)) throw new Problem("Pick how they usually pay.");
   const usual = cleanLines(input.usualOrder);
   const prices: Record<string, number> = {};
@@ -997,4 +1021,81 @@ export async function reopenStopLive(number: number): Promise<Result> {
 
 export async function submitBagLive(routeId: string, roa: { customerId: string; amount: number; checkNo?: string }[], signature: string): Promise<Result> {
   return attempt(() => submitBagLiveRun(routeId, roa, signature));
+}
+
+async function auditRouteLiveRun(routeId: string, audit: { cash: number; checks: number; checkAmount: number; note: string }) {
+  await seat(["colin"]);
+  const cash = Math.round(Number(audit.cash) * 100) / 100;
+  const checks = Math.floor(Number(audit.checks));
+  const checkAmount = Math.round(Number(audit.checkAmount) * 100) / 100;
+  if (!(cash >= 0) || !(checks >= 0) || !(checkAmount >= 0)) throw new Problem("Counts can’t be negative.");
+  await tx(async (c) => {
+    const route = await c.query<{ status: string }>("select status from public.routes where id = $1 for update", [routeId]);
+    if (!route.rows[0]) throw new Problem("That route isn’t in the app.");
+    if (!["back", "checkedIn"].includes(route.rows[0].status)) throw new Problem("That bag was already audited.");
+    await c.query(
+      `insert into public.audits (route_id, cash, checks, check_amount, note) values ($1,$2,$3,$4,$5)
+       on conflict (route_id) do update set cash = excluded.cash, checks = excluded.checks, check_amount = excluded.check_amount, note = excluded.note, at = now()`,
+      [routeId, cash, checks, checkAmount, audit.note.trim()]
+    );
+    await c.query("update public.routes set status = 'audited' where id = $1", [routeId]);
+  });
+}
+
+async function recordPaymentLiveRun(input: { customerId: string; amount: number; method: "cash" | "check"; checkNo?: string }) {
+  const s = await seat(["colin"]);
+  const amount = Math.round(Number(input.amount) * 100) / 100;
+  if (!(amount > 0)) throw new Problem("Amount must be more than zero.");
+  if (input.method === "check" && !input.checkNo?.trim()) throw new Problem("Add the check number.");
+  await db.query("insert into public.payments (customer_id, amount, method, check_no, by) values ($1,$2,$3,$4,$5)", [
+    input.customerId,
+    amount,
+    input.method,
+    input.method === "check" ? input.checkNo!.trim() : null,
+    NAME[s],
+  ]);
+}
+
+async function fixDuplicateLiveRun(number: number) {
+  await seat(["colin"]);
+  const { rowCount } = await db.query("update public.invoices set entered_count = 1 where number = $1 and entered_count > 1", [number]);
+  if (!rowCount) throw new Problem("That invoice isn’t entered twice.");
+}
+
+async function makeDepositLiveRun(routeIds: string[]) {
+  await seat(["colin"]);
+  if (!routeIds.length) throw new Problem("Pick at least one bag.");
+  await tx(async (c) => {
+    const audits = await c.query<{ route_id: string; cash: string; checks: number; check_amount: string }>(
+      "select route_id, cash, checks, check_amount from public.audits where route_id = any($1::text[])",
+      [routeIds]
+    );
+    if (audits.rows.length !== routeIds.length) throw new Problem("One of those bags hasn’t been audited.");
+    const already = await c.query("select 1 from public.deposit_routes where route_id = any($1::text[]) limit 1", [routeIds]);
+    if (already.rowCount) throw new Problem("One of those bags is already in a deposit.");
+    const cash = Math.round(audits.rows.reduce((n, a) => n + Number(a.cash), 0) * 100) / 100;
+    const checkCount = audits.rows.reduce((n, a) => n + a.checks, 0);
+    const checkAmount = Math.round(audits.rows.reduce((n, a) => n + Number(a.check_amount), 0) * 100) / 100;
+    const dep = await c.query<{ id: string }>(
+      `insert into public.deposits (date, cash, check_count, check_amount) values ((now() at time zone '${TZ}')::date, $1, $2, $3) returning id`,
+      [cash, checkCount, checkAmount]
+    );
+    for (const id of routeIds) await c.query("insert into public.deposit_routes (deposit_id, route_id) values ($1, $2)", [dep.rows[0].id, id]);
+  });
+}
+
+export async function auditRouteLive(routeId: string, audit: { cash: number; checks: number; checkAmount: number; note: string }): Promise<Result> {
+  return attempt(() => auditRouteLiveRun(routeId, audit));
+}
+
+export async function recordPaymentLive(input: { customerId: string; amount: number; method: "cash" | "check"; checkNo?: string }): Promise<Result> {
+  return attempt(() => recordPaymentLiveRun(input));
+}
+
+export async function fixDuplicateLive(number: number): Promise<Result> {
+  return attempt(() => fixDuplicateLiveRun(number));
+}
+
+export async function makeDepositLive(routeIds: string[]): Promise<Result> {
+  return attempt(() => makeDepositLiveRun(routeIds));
 }

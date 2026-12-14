@@ -5,7 +5,8 @@ import { toast } from "@ui-sdk/react/toast";
 import { LiveWait } from "@/components/live-wait";
 import { Bar, BoxStepper, Card, CautionSheet, Choose, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
 import { addOffDayLive, reorderStopsLive, saveOrderLive, sendInvoicesLive } from "@/app/live-actions";
-import { customerBalance, customerOf, dayRoutes, nextServiceDay, productName, routeOrders, routeTally, statusLabel } from "@/lib/derive";
+import { customerBalance, customerOf, dayRoutes, nextServiceDay, productName, routeDates, routeOrders, routeTally, statusLabel } from "@/lib/derive";
+import { LIVE_DRIVERS, SCHEDULE } from "@/lib/data";
 import { day } from "@/lib/format";
 import { save, useLive } from "@/lib/live";
 import { actions, lastOrder } from "@/lib/store";
@@ -25,7 +26,7 @@ export default function CallSheet() {
 
   if (!s) return <LiveWait title="Call sheet" error={error} />;
 
-  const dates = [...new Set(s.routes.map((r) => r.date))].sort();
+  const dates = routeDates(s);
   const sheetDate = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : dates.find((d) => d > s.today) ?? nextServiceDay(s.today);
   const routes = dayRoutes(s, sheetDate);
   const route = routes.find((r) => r.id === s.almaRoute) ?? routes[0];
@@ -44,8 +45,9 @@ export default function CallSheet() {
   const withOrder = orders.filter((o) => o.lines.some((l) => l.boxes > 0)).length;
   const left = toCall.length - called;
 
+  const juniorRoutes = new Set(Object.values(SCHEDULE).flat().filter((r) => LIVE_DRIVERS.includes(r.driver)).map((r) => r.number));
   const offDayOptions = s.customers
-    .filter((c) => c.routeNo !== route.number && !orders.some((o) => o.customerId === c.id))
+    .filter((c) => juniorRoutes.has(c.routeNo) && c.routeNo !== route.number && !orders.some((o) => o.customerId === c.id))
     .map((c) => ({ value: c.id, label: `${c.name} · ${c.city}` }));
 
   async function sendInvoices() {

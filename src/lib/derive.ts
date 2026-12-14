@@ -1,3 +1,4 @@
+import { LIVE_DRIVERS } from "./data";
 import type { DemoState, Invoice, Line, Lot, PayMethod, ProductId, Route } from "./types";
 
 export function invoiceTotal(inv: Invoice, lines: Line[] = inv.lines) {
@@ -195,8 +196,12 @@ export function routeSheet(s: DemoState, routeId: string) {
   };
 }
 
+export function routeDates(s: DemoState) {
+  return [...new Set(s.routes.filter((r) => LIVE_DRIVERS.includes(r.driver)).map((r) => r.date))].sort();
+}
+
 export function dayRoutes(s: DemoState, date: string) {
-  return s.routes.filter((r) => r.date === date).sort((a, b) => a.number - b.number);
+  return s.routes.filter((r) => r.date === date && LIVE_DRIVERS.includes(r.driver)).sort((a, b) => a.number - b.number);
 }
 
 export function completeness(s: DemoState, date?: string) {
@@ -308,7 +313,7 @@ export function pullsWithoutInvoice(s: DemoState, since: string) {
 }
 
 export function driverNames(s: DemoState) {
-  return [...new Set(s.routes.map((r) => r.driver))].sort();
+  return LIVE_DRIVERS.filter((name) => s.routes.some((r) => r.driver === name));
 }
 
 export function pickedDriverRoute(s: DemoState) {

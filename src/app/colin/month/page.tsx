@@ -3,10 +3,12 @@
 import { Big, Card, Label, Page, Row, btn } from "@/components/ui";
 import { balances, coolerRows, coolerTotals } from "@/lib/derive";
 import { money } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 
 export default function MonthEnd() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Month end" error={error} />;
   const month = s.today.slice(0, 7);
   const label = new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const avg = Object.fromEntries(coolerRows(s).map((r) => [r.product.id, r.avgCost || s.products.find((p) => p.id === r.product.id)!.price * 0.8]));

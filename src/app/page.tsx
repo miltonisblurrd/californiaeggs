@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { SEATS } from "@/components/shell";
 import { Card, Page } from "@/components/ui";
+import { LIVE_DRIVERS } from "@/lib/data";
 import { routeOrders } from "@/lib/derive";
 import { day } from "@/lib/format";
 import { actions, useDemo } from "@/lib/store";
@@ -18,7 +19,7 @@ const GROUPS = [
 
 export default function Home() {
   const s = useDemo();
-  const names = [...new Set(s.routes.map((r) => r.driver))].sort();
+  const names = [...new Set(s.routes.map((r) => r.driver))].filter((n) => LIVE_DRIVERS.includes(n)).sort();
   const drivers = names.map((name) => {
     const routes = s.routes.filter((r) => r.driver === name).sort((a, b) => a.date.localeCompare(b.date));
     const last = [...routes].reverse().find((r) => r.date < s.today || FINISHED.includes(r.status));

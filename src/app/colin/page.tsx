@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Bar, Big, Card, Label, Page, Row, Tag } from "@/components/ui";
 import { addDays, balances, completeness, coolerTotals, productName, pullsWithoutInvoice, routeInvoices, routeSheet, statusLabel, vendorPayables } from "@/lib/derive";
 import { day, money, when } from "@/lib/format";
-import { useDemo } from "@/lib/store";
+import { LiveWait } from "@/components/live-wait";
+import { useLive } from "@/lib/live";
 
 function period(mode: string | undefined, today: string) {
   const date = mode && /^\d{4}-\d{2}-\d{2}$/.test(mode) ? mode : !mode ? today : "";
@@ -22,7 +23,8 @@ function period(mode: string | undefined, today: string) {
 }
 
 export default function ColinToday() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Home" error={error} />;
   const totals = coolerTotals(s);
   const span = period(s.colinRange, s.today);
   const inSpan = (date: string, bounds = { start: span.start, end: span.end }) => date >= bounds.start && date <= bounds.end;
