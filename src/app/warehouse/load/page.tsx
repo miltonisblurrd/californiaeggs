@@ -17,7 +17,13 @@ export default function Load() {
   const [busy, setBusy] = useState<string | null>(null);
   if (!s) return <LiveWait title="Load" error={error} />;
   const behind = s.routes.filter((r) => LIVE_DRIVERS.includes(r.driver) && r.date < s.today && r.status === "ready");
-  const routes = [...behind, ...dayRoutes(s, s.today), ...dayRoutes(s, nextServiceDay(s.today)).filter((r) => r.status !== "calling")];
+  const ahead: typeof behind = [];
+  let cursor = s.today;
+  for (let i = 0; i < 6; i++) {
+    ahead.push(...dayRoutes(s, cursor).filter((r) => cursor === s.today || r.status !== "calling"));
+    cursor = nextServiceDay(cursor);
+  }
+  const routes = [...behind, ...ahead];
 
   async function load(routeId: string) {
     if (!s) return;
