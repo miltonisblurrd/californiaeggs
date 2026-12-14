@@ -214,6 +214,7 @@ export type DemoState = {
   nextInvoice: number;
   driverRoute: RouteId;
   driverDate?: string;
+  driverName?: string;
   almaRoute: RouteId;
   almaDate?: string;
   colinRange?: string;

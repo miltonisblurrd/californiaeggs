@@ -53,7 +53,7 @@ export default function Home() {
             <Link
               key={name}
               href="/driver"
-              onClick={() => next && actions.pickDriverRoute(next.id)}
+              onClick={() => actions.pickDriverName(name)}
               className="surface press col-span-2 block rounded-3xl bg-card p-4"
             >
               <p className="text-lg font-bold">{name}</p>

@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { LiveWait } from "@/components/live-wait";
 import { Bar, Card, Label, Page, Tag, btn } from "@/components/ui";
 import { dayRoutes, nextServiceDay, routeInvoices, routeOrders, routeTally, statusLabel } from "@/lib/derive";
 import { day } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
-import type { Route } from "@/lib/types";
+import { useLive } from "@/lib/live";
+import { actions } from "@/lib/store";
+import type { DemoState, Route } from "@/lib/types";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default function AlmaRoutes() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="Routes" error={error} />;
   const dates = [...new Set(s.routes.map((r) => r.date))].sort();
-  const selected = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : nextServiceDay(s.today);
+  const selected = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : dates.find((d) => d > s.today) ?? nextServiceDay(s.today);
   const [y, mo, d] = selected.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
   const next = dayRoutes(s, selected);
@@ -28,19 +31,19 @@ export default function AlmaRoutes() {
           <span className="mt-1 block text-ink">
             <b>{next.length} {next.length === 1 ? "route" : "routes"}</b>
             {" · "}
-            {sent} {sent === 1 ? "invoice" : "invoices"} sent
+            {sent} of {next.length} sent
           </span>
         </>
       }
     >
       {next.map((r) => (
-        <RouteCard key={r.id} route={r} />
+        <RouteCard key={r.id} s={s} route={r} />
       ))}
-      {selected === s.today ? null : (
+      {selected === s.today || !today.length ? null : (
         <section className="flex flex-col gap-2">
           <Label>On the road today, {day(s.today)}</Label>
           {today.map((r) => (
-            <RouteCard key={r.id} route={r} compact />
+            <RouteCard key={r.id} s={s} route={r} compact />
           ))}
         </section>
       )}
@@ -48,8 +51,7 @@ export default function AlmaRoutes() {
   );
 }
 
-function RouteCard({ route: r, compact }: { route: Route; compact?: boolean }) {
-  const s = useDemo();
+function RouteCard({ s, route: r, compact }: { s: DemoState; route: Route; compact?: boolean }) {
   const tally = routeTally(s, r.id);
   const invoices = routeInvoices(s, r.id);
   const orders = routeOrders(s, r.id);

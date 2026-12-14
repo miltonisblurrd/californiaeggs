@@ -9,14 +9,22 @@ import type { DemoState } from "./types";
 let live: Live | null = null;
 let error: string | null = null;
 let inflight: Promise<void> | null = null;
+let queued: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
 }
 
-export function refreshLive() {
-  inflight ??= loadLive()
+export function refreshLive(): Promise<void> {
+  if (inflight) {
+    queued ??= inflight.then(() => {
+      queued = null;
+      return refreshLive();
+    });
+    return queued;
+  }
+  inflight = loadLive()
     .then((next) => {
       if ("error" in next) error = next.error;
       else {

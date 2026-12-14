@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Bar, BoxStepper, Card, CautionSheet, Choose, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
+import { addOffDayLive, reorderStopsLive, saveOrderLive, sendInvoicesLive } from "@/app/live-actions";
 import { customerBalance, customerOf, dayRoutes, nextServiceDay, productName, routeOrders, routeTally, statusLabel } from "@/lib/derive";
 import { day } from "@/lib/format";
-import { actions, lastOrder, useDemo } from "@/lib/store";
-import type { Order } from "@/lib/types";
+import { save, useLive } from "@/lib/live";
+import { actions, lastOrder } from "@/lib/store";
+import type { DemoState, Line, Order } from "@/lib/types";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -15,28 +18,41 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 const OUTCOME = { "no-order": "No order", "no-delivery": "Talked, no delivery" };
 
 export default function CallSheet() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  const [addPick, setAddPick] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (!s) return <LiveWait title="Call sheet" error={error} />;
+
   const dates = [...new Set(s.routes.map((r) => r.date))].sort();
-  const sheetDate = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : nextServiceDay(s.today);
+  const sheetDate = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : dates.find((d) => d > s.today) ?? nextServiceDay(s.today);
   const routes = dayRoutes(s, sheetDate);
   const route = routes.find((r) => r.id === s.almaRoute) ?? routes[0];
+  if (!route) {
+    return (
+      <Page title="Call sheet">
+        <Notice>No trucks go out on {day(sheetDate)}. Pick another day at the top.</Notice>
+      </Page>
+    );
+  }
   const orders = routeOrders(s, route.id);
   const editable = route.status === "calling";
   const tally = routeTally(s, route.id);
   const toCall = orders.filter((o) => !customerOf(s, o.customerId).standing || o.extra);
   const called = toCall.filter((o) => o.called).length;
   const withOrder = orders.filter((o) => o.lines.some((l) => l.boxes > 0)).length;
-  const [addPick, setAddPick] = useState<string | null>(null);
+  const left = toCall.length - called;
 
   const offDayOptions = s.customers
     .filter((c) => c.routeNo !== route.number && !orders.some((o) => o.customerId === c.id))
     .map((c) => ({ value: c.id, label: `${c.name} · ${c.city}` }));
 
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const left = toCall.length - called;
-
-  function sendInvoices() {
-    actions.markRouteReady(route.id);
+  async function sendInvoices() {
+    setBusy(true);
+    const ok = await save(() => sendInvoicesLive(route.id));
+    setBusy(false);
+    if (!ok) return;
     toast("Invoices sent", { description: `Alejandro has the load and ${route.driver} has his stops.` });
     const next = routes.find((r) => r.status === "calling" && r.id !== route.id);
     if (next) actions.pickAlmaRoute(next.id);
@@ -78,7 +94,7 @@ export default function CallSheet() {
       )}
 
       {editable ? <p className="-mb-2 text-xs text-muted">Press and hold a customer to move them in the route order.</p> : null}
-      <SortableStops orders={orders} routeNo={route.number} editable={editable} />
+      <SortableStops s={s} orders={orders} routeNo={route.number} editable={editable} />
 
       {editable ? (
         <Card className="flex flex-col gap-3">
@@ -88,10 +104,11 @@ export default function CallSheet() {
           <button
             className={btn.secondary}
             disabled={!addPick}
-            onClick={() => {
+            onClick={async () => {
               if (!addPick) return;
-              actions.addOffDay(route.id, addPick);
-              toast("Off-day stop added", { description: `${customerOf(s, addPick).name} is on ${route.driver}’s truck for ${day(sheetDate)}.` });
+              const name = customerOf(s, addPick).name;
+              if (!(await save(() => addOffDayLive(route.id, addPick)))) return;
+              toast("Off-day stop added", { description: `${name} is on ${route.driver}’s truck for ${day(sheetDate)}.` });
               setAddPick(null);
             }}
           >
@@ -119,30 +136,33 @@ export default function CallSheet() {
       </Card>
 
       {editable ? (
-        <button className={btn.primary} onClick={() => setConfirmOpen(true)}>
-          Send Out Invoices
+        <button className={btn.primary} disabled={busy} onClick={() => setConfirmOpen(true)}>
+          {busy ? "Sending…" : "Send Out Invoices"}
         </button>
       ) : null}
     </Page>
   );
 }
 
-function SortableStops({ orders, routeNo, editable }: { orders: Order[]; routeNo: number; editable: boolean }) {
-  const s = useDemo();
-  const regular = orders.filter((o) => !o.extra);
+function SortableStops({ s, orders, routeNo, editable }: { s: DemoState; orders: Order[]; routeNo: number; editable: boolean }) {
+  const [moved, setMoved] = useState<string[] | null>(null);
   const extras = orders.filter((o) => o.extra);
+  const base = orders.filter((o) => !o.extra);
+  const regular = moved ? moved.map((id) => base.find((o) => o.customerId === id)).filter((o): o is Order => !!o) : base;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  function onDragEnd(e: DragEndEvent) {
+  async function onDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
     const ids = regular.map((o) => o.customerId);
     const next = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)));
-    actions.reorderStops(routeNo, next);
-    const moved = customerOf(s, String(e.active.id));
-    toast(`${moved.name} is now stop ${next.indexOf(moved.id) + 1}`, { description: "The driver’s route follows this order." });
+    setMoved(next);
+    const c = customerOf(s, String(e.active.id));
+    const ok = await save(() => reorderStopsLive(routeNo, next));
+    setMoved(null);
+    if (ok) toast(`${c.name} is now stop ${next.indexOf(c.id) + 1}`, { description: "The driver’s route follows this order." });
   }
 
   return (
@@ -150,20 +170,20 @@ function SortableStops({ orders, routeNo, editable }: { orders: Order[]; routeNo
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={regular.map((o) => o.customerId)} strategy={verticalListSortingStrategy} disabled={!editable}>
           <div className="flex flex-col gap-4">
-            {regular.map((o) => (
-              <SortableRow key={o.customerId} order={o} editable={editable} />
+            {regular.map((o, i) => (
+              <SortableRow key={o.customerId} s={s} order={o} stop={i + 1} editable={editable} />
             ))}
           </div>
         </SortableContext>
       </DndContext>
       {extras.map((o) => (
-        <CustomerRow key={o.customerId} order={o} editable={editable} />
+        <CustomerRow key={o.customerId} s={s} order={o} editable={editable} />
       ))}
     </>
   );
 }
 
-function SortableRow({ order, editable }: { order: Order; editable: boolean }) {
+function SortableRow({ s, order, stop, editable }: { s: DemoState; order: Order; stop: number; editable: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: order.customerId, disabled: !editable });
   return (
     <div
@@ -173,27 +193,45 @@ function SortableRow({ order, editable }: { order: Order; editable: boolean }) {
       {...attributes}
       {...listeners}
     >
-      <CustomerRow order={order} editable={editable} />
+      <CustomerRow s={s} order={order} stop={stop} editable={editable} />
     </div>
   );
 }
 
-function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
-  const s = useDemo();
+function CustomerRow({ s, order, stop, editable }: { s: DemoState; order: Order; stop?: number; editable: boolean }) {
   const c = customerOf(s, order.customerId);
   const [adding, setAdding] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Line[] | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const seq = useRef(0);
+  const lines = draft ?? order.lines;
   const isCallNeeded = !c.standing || order.extra;
   const last = lastOrder(s, c.id);
-  const empty = !order.lines.some((l) => l.boxes > 0);
+  const empty = !lines.some((l) => l.boxes > 0);
   const owes = customerBalance(s, c.id).balance > 0;
-  const outcome = order.outcome && empty ? OUTCOME[order.outcome] : null;
+  const outcome = order.outcome && empty && !draft ? OUTCOME[order.outcome] : null;
+  const ready = order.called || !!draft;
+
+  function commit(next: Line[]) {
+    setDraft(next);
+    const mine = ++seq.current;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      await save(() => saveOrderLive({ routeId: order.routeId, customerId: c.id, lines: next, called: true, outcome: null }));
+      if (seq.current === mine) setDraft(null);
+    }, 450);
+  }
+
+  function setBoxes(productId: string, n: number | null) {
+    commit(n ? lines.map((l) => (l.productId === productId ? { ...l, boxes: n } : l)) : lines.filter((l) => l.productId !== productId));
+  }
 
   return (
-    <Card className={cx(order.called && empty && isCallNeeded && "opacity-60")}>
+    <Card className={cx(ready && empty && isCallNeeded && "opacity-60")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[17px] font-bold leading-tight">
-            {order.extra ? "" : `${c.stop}. `}
+            {stop ? `${stop}. ` : ""}
             {c.name}
           </p>
           <p className="text-sm text-muted">{c.city}</p>
@@ -203,7 +241,7 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
             {order.extra ? <Tag tone="yolk">Off-day</Tag> : null}
             {c.standing && !order.extra ? <Tag>Standing</Tag> : null}
             {owes ? <Tag tone="warn">Still Owes Balance</Tag> : null}
-            {outcome ? <Tag>{outcome}</Tag> : isCallNeeded && order.called ? <Tag tone="good">Ready</Tag> : null}
+            {outcome ? <Tag>{outcome}</Tag> : isCallNeeded && ready ? <Tag tone="good">Ready</Tag> : null}
           </div>
           {editable ? (
             <Menu>
@@ -216,24 +254,26 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
               </MenuTrigger>
               <MenuContent className="overlay-surface min-w-56 overflow-auto rounded-[18px] bg-card p-1.5">
                 <MenuItem
-                  disabled={!order.lines[0] && !order.swap}
-                  onClick={() => actions.setSwap(order.routeId, c.id, order.swap ? null : order.lines[0].productId)}
+                  disabled={!lines[0] && !order.swap}
+                  onClick={() => save(() => saveOrderLive({ routeId: order.routeId, customerId: c.id, swap: order.swap ? null : lines[0] }))}
                   className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-disabled:opacity-40"
                 >
                   {order.swap ? "Remove expired swap" : "Expired swap"}
                 </MenuItem>
-                <MenuItem
-                  onClick={() => actions.markNoOrder(order.routeId, c.id, "no-order")}
-                  className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60"
-                >
-                  No order
-                </MenuItem>
-                <MenuItem
-                  onClick={() => actions.markNoOrder(order.routeId, c.id, "no-delivery")}
-                  className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60"
-                >
-                  Talked to them, no delivery
-                </MenuItem>
+                {(["no-order", "no-delivery"] as const).map((o) => (
+                  <MenuItem
+                    key={o}
+                    onClick={() => {
+                      clearTimeout(timer.current);
+                      seq.current++;
+                      setDraft(null);
+                      save(() => saveOrderLive({ routeId: order.routeId, customerId: c.id, lines: [], swap: null, called: true, outcome: o }));
+                    }}
+                    className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60"
+                  >
+                    {o === "no-order" ? "No order" : "Talked to them, no delivery"}
+                  </MenuItem>
+                ))}
               </MenuContent>
             </Menu>
           ) : null}
@@ -246,17 +286,12 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
       </p>
 
       <div className="mt-2 flex flex-col">
-        {order.lines.map((l) => (
+        {lines.map((l) => (
           <div key={l.productId} className="flex items-center justify-between gap-2 border-b border-line/60 py-2 last:border-0">
             <span className="text-[15px] font-medium">{productName(s, l.productId)}</span>
             {editable ? (
               <div className="flex flex-col items-center" onPointerDown={(e) => e.stopPropagation()}>
-                <BoxStepper
-                  value={l.boxes}
-                  onChange={(n) => (n ? actions.setOrderBoxes(order.routeId, c.id, l.productId, n) : actions.removeOrderLine(order.routeId, c.id, l.productId))}
-                  label={`${productName(s, l.productId)} boxes for ${c.name}`}
-                  size="sm"
-                />
+                <BoxStepper value={l.boxes} onChange={(n) => setBoxes(l.productId, n)} label={`${productName(s, l.productId)} boxes for ${c.name}`} size="sm" />
                 <span className="mt-0.5 text-[11px] text-muted">boxes</span>
               </div>
             ) : (
@@ -276,7 +311,7 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
       {editable ? (
         <div className="mt-3 flex flex-col gap-2" onPointerDown={(e) => e.stopPropagation()}>
           {empty ? (
-            <button className={btn.secondary} onClick={() => actions.copyLastWeek(order.routeId, c.id)}>
+            <button className={btn.secondary} onClick={() => commit(last.lines.filter((l) => s.products.some((p) => p.id === l.productId && p.active !== false)).map((l) => ({ ...l })))}>
               Same as last order
             </button>
           ) : null}
@@ -285,11 +320,11 @@ function CustomerRow({ order, editable }: { order: Order; editable: boolean }) {
             value={adding}
             onChange={(v) => {
               if (!v) return;
-              actions.setOrderBoxes(order.routeId, c.id, v, 1);
+              commit([...lines, { productId: v, boxes: 1 }]);
               setAdding(null);
             }}
             placeholder="Choose"
-            options={s.products.filter((p) => p.active !== false && !order.lines.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
+            options={s.products.filter((p) => p.active !== false && !lines.some((l) => l.productId === p.id)).map((p) => ({ value: p.id, label: p.name }))}
           />
         </div>
       ) : null}

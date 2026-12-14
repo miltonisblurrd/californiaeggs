@@ -169,29 +169,24 @@ export const actions = {
     update((s) => Object.assign(s, structuredClone(SEED)));
   },
 
-  pickDriverRoute(routeId: string) {
+  pickDriverName(name: string) {
     update((s) => {
-      s.driverRoute = routeId;
-      const route = s.routes.find((r) => r.id === routeId);
-      if (route) s.driverDate = route.date;
+      s.driverName = name;
+      s.driverDate = undefined;
     });
   },
 
   pickDriverDate(date: string) {
     update((s) => {
       s.driverDate = date;
-      if (date === "week") return;
-      const name = s.routes.find((r) => r.id === s.driverRoute)?.driver;
-      const route = s.routes.find((r) => r.driver === name && r.date === date);
-      if (route) s.driverRoute = route.id;
     });
   },
 
   pickAlmaRoute(routeId: string) {
     update((s) => {
       s.almaRoute = routeId;
-      const route = s.routes.find((r) => r.id === routeId);
-      if (route) s.almaDate = route.date;
+      const date = routeId.match(/\d{4}-\d{2}-\d{2}$/)?.[0];
+      if (date) s.almaDate = date;
     });
   },
 
@@ -204,8 +199,6 @@ export const actions = {
   pickAlmaDate(date: string) {
     update((s) => {
       s.almaDate = date;
-      const routes = s.routes.filter((r) => r.date === date).sort((a, b) => a.number - b.number);
-      if (!routes.some((r) => r.id === s.almaRoute) && routes[0]) s.almaRoute = routes[0].id;
     });
   },
 

@@ -7,8 +7,10 @@ import { BoxStepper, Choose, Label, MoneyField, Page, Segments, Sheet, Tag, Text
 import { addDays, coolerRows, customerBalance, productName } from "@/lib/derive";
 import { day, money } from "@/lib/format";
 import { SCHEDULE } from "@/lib/data";
-import { actions, useDemo } from "@/lib/store";
-import type { Customer } from "@/lib/types";
+import { saveCustomerLive } from "@/app/live-actions";
+import { save, useLive } from "@/lib/live";
+import type { Customer, DemoState } from "@/lib/types";
+import { LiveWait } from "./live-wait";
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri"];
 const ROUTES = Object.entries(SCHEDULE).flatMap(([day, routes]) =>
@@ -20,10 +22,11 @@ function routeOf(number: number) {
 }
 
 export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
-  const s = useDemo();
+  const { s, error } = useLive();
   const [query, setQuery] = useState("");
   const [route, setRoute] = useState<string | null>("all");
   const [editing, setEditing] = useState<Customer | null>(null);
+  if (!s) return <LiveWait title="Customers" error={error} />;
 
   const anchor = forAlma && s.almaDate ? s.almaDate : s.today;
   const [ay, am, ad] = anchor.split("-").map(Number);
@@ -40,10 +43,11 @@ export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
     .sort((a, b) => a.routeNo - b.routeNo || a.stop - b.stop);
 
   function addNew() {
+    if (!s) return;
     const routeNo = route && route !== "all" ? Number(route) : 4;
     const stop = Math.max(0, ...s.customers.filter((c) => c.routeNo === routeNo).map((c) => c.stop)) + 1;
     setEditing({
-      id: `c-new-${Date.now().toString(36)}`,
+      id: "",
       name: "",
       city: "",
       routeNo,
@@ -100,25 +104,28 @@ export function CustomersScreen({ forAlma = false }: { forAlma?: boolean }) {
         })}
         {!list.length ? <p className="py-6 text-center text-sm text-muted">No customers match.</p> : null}
       </div>
-      {editing ? <CustomerSheet initial={editing} forAlma={forAlma} routeOptions={routeOptions} onClose={() => setEditing(null)} /> : null}
+      {editing ? <CustomerSheet s={s} initial={editing} forAlma={forAlma} routeOptions={routeOptions} onClose={() => setEditing(null)} /> : null}
     </Page>
   );
 }
 
-function CustomerSheet({ initial, forAlma, routeOptions, onClose }: { initial: Customer; forAlma: boolean; routeOptions: { value: string; label: string }[]; onClose: () => void }) {
-  const s = useDemo();
+function CustomerSheet({ s, initial, forAlma, routeOptions, onClose }: { s: DemoState; initial: Customer; forAlma: boolean; routeOptions: { value: string; label: string }[]; onClose: () => void }) {
   const [c, setC] = useState<Customer>(initial);
+  const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [pricing, setPricing] = useState<string | null>(null);
-  const isNew = !s.customers.some((x) => x.id === c.id);
+  const isNew = !c.id;
   const costs = useMemo(() => Object.fromEntries(coolerRows(s).map((r) => [r.product.id, r.avgCost])), [s]);
   const set = (patch: Partial<Customer>) => setC((x) => ({ ...x, ...patch }));
   const priceOf = (id: string) => c.prices?.[id] ?? s.products.find((p) => p.id === id)!.price;
   const priced = Array.from(new Set([...c.usualOrder.map((l) => l.productId), ...Object.keys(c.prices ?? {})]));
   const ready = c.name.trim() && c.city.trim();
 
-  function save() {
-    actions.saveCustomer({ ...c, name: c.name.trim(), city: c.city.trim(), terms: c.usual === "charge" ? "Net 30" : "COD" });
+  async function saveIt() {
+    setBusy(true);
+    const ok = await save(() => saveCustomerLive({ ...c, name: c.name.trim(), city: c.city.trim(), terms: c.usual === "charge" ? "Net 30" : "COD" }));
+    setBusy(false);
+    if (!ok) return;
     toast(isNew ? `${c.name} added to ${routeOf(c.routeNo).driver}` : `${c.name} saved`, {
       description: isNew ? "They’re on Alma’s call sheet the next time that route is called." : undefined,
     });
@@ -254,8 +261,8 @@ function CustomerSheet({ initial, forAlma, routeOptions, onClose }: { initial: C
           />
         </section>}
 
-        <button className={btn.primary} disabled={!ready} onClick={save}>
-          {isNew ? "Add customer" : "Save"}
+        <button className={btn.primary} disabled={!ready || busy} onClick={saveIt}>
+          {busy ? "Saving…" : isNew ? "Add customer" : "Save"}
         </button>
       </div>
     </Sheet>

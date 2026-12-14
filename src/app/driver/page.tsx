@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Bar, Card, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
-import { addDays, customerOf, invoiceTotal, productName, routeInvoices, routeTally, statusLabel, weekday } from "@/lib/derive";
+import { startRouteLive } from "@/app/live-actions";
+import { addDays, customerOf, invoiceTotal, pickedDriverRoute, productName, routeInvoices, routeTally, statusLabel, weekday } from "@/lib/derive";
 import { METHOD, day, money } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
 import type { Route } from "@/lib/types";
 
 
@@ -16,9 +18,16 @@ function driverStatus(status: Route["status"]) {
 }
 
 export default function MyRoute() {
-  const s = useDemo();
-  const route = s.routes.find((r) => r.id === s.driverRoute) ?? s.routes[0];
-  const mine = s.routes.filter((r) => r.driver === route.driver).sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title="My route" error={error} />;
+  const { name, mine, route } = pickedDriverRoute(s);
+  if (!route) {
+    return (
+      <Page title={name ?? "My route"}>
+        <Notice>No routes planned yet.</Notice>
+      </Page>
+    );
+  }
   const mondayOffset = weekday(s.today) === 0 ? -6 : 1 - weekday(s.today);
   const monday = addDays(s.today, mondayOffset);
   const sunday = addDays(monday, 6);
@@ -26,6 +35,7 @@ export default function MyRoute() {
   const showing = week ? mine.filter((r) => r.date >= monday && r.date <= sunday) : [route];
 
   async function start(id: string) {
+    if (!s) return;
     const chosen = s.routes.find((r) => r.id === id)!;
     const invoices = routeInvoices(s, id);
     const boxes = routeTally(s, id);
@@ -37,7 +47,7 @@ export default function MyRoute() {
       confirmLabel: "Start route",
     });
     if (!yes) return;
-    actions.startRoute(id);
+    if (!(await save(() => startRouteLive(id)))) return;
     toast("Route started", { description: "Stops are in your usual order." });
   }
 
@@ -112,7 +122,7 @@ export default function MyRoute() {
                     <div className="min-w-0 flex-1">
                       <p className={cx("truncate text-[16px] font-semibold", inv.status === "void" && "text-muted line-through")}>{c.name}</p>
                       <p className="truncate text-xs text-muted">
-                        {c.city} · {inv.lines.map((l) => `${productName(s, l.productId)} ${l.boxes}`).join(", ")}
+                        {c.city} · {(inv.result?.delivered ?? inv.lines).map((l) => `${productName(s, l.productId)} ${l.boxes}`).join(", ")}
                         {inv.swap ? " · swap 1 expired" : ""}
                       </p>
                     </div>

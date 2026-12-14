@@ -1,20 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Card, Label, Notice, Page, Tag, btn, cx } from "@/components/ui";
-import { dayRoutes, onHand, routeInvoices, routeTally, statusLabel } from "@/lib/derive";
-import { time } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
+import { loadRouteLive } from "@/app/live-actions";
+import { dayRoutes, nextServiceDay, onHand, routeInvoices, routeTally, statusLabel } from "@/lib/derive";
+import { day, time } from "@/lib/format";
+import { save, useLive } from "@/lib/live";
 
 export default function Load() {
-  const s = useDemo();
-  const routes = dayRoutes(s, s.today);
+  const { s, error } = useLive();
   const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!s) return <LiveWait title="Load" error={error} />;
+  const behind = s.routes.filter((r) => r.date < s.today && r.status === "ready");
+  const routes = [...behind, ...dayRoutes(s, s.today), ...dayRoutes(s, nextServiceDay(s.today)).filter((r) => r.status !== "calling")];
 
   async function load(routeId: string) {
+    if (!s) return;
     const r = routes.find((x) => x.id === routeId)!;
     const tally = routeTally(s, routeId);
     const total = tally.reduce((n, t) => n + t.boxes, 0);
@@ -24,13 +29,16 @@ export default function Load() {
       confirmLabel: "Truck is loaded",
     });
     if (!yes) return;
-    actions.confirmLoad(routeId);
+    setBusy(routeId);
+    const ok = await save(() => loadRouteLive(routeId));
+    setBusy(null);
+    if (!ok) return;
     toast(`${r.driver}'s truck loaded`, { description: `${total} boxes out of the cooler.` });
   }
 
   return (
     <Page title="Load" sub="Alma’s tally for each truck. Check each line as it goes on.">
-      <Notice tone="warn">Practice only. Load uses sample routes until Alma’s routes are set up, so it doesn’t change the real cooler.</Notice>
+      {!routes.length ? <Notice tone="neutral">No trucks go out today.</Notice> : null}
       {routes.map((r) => {
         const tally = routeTally(s, r.id);
         const invoices = routeInvoices(s, r.id).length;
@@ -45,6 +53,7 @@ export default function Load() {
                   {r.driver}
                 </p>
                 <p className="text-sm text-muted">
+                  {r.date !== s.today ? `${day(r.date)} · ` : ""}
                   {invoices ? `${invoices} invoices · ` : ""}
                   {total} boxes
                   {r.loadedAt ? ` · loaded ${time(r.loadedAt)}` : ""}
@@ -55,10 +64,7 @@ export default function Load() {
 
             {r.status === "calling" ? (
               <Notice tone="warn">
-                Alma is still calling this route. The tally shows up here when she prints the invoices.{" "}
-                <Link href="/alma" className="font-semibold underline">
-                  Open Alma’s call sheet
-                </Link>
+                Alma is still calling this route. The tally shows up here when she sends the invoices.
               </Notice>
             ) : null}
 
@@ -95,8 +101,8 @@ export default function Load() {
                     );
                   })}
                 </div>
-                <button className={cx(btn.primary, "mt-3 w-full")} onClick={() => load(r.id)}>
-                  {done === tally.length ? "Truck is loaded" : `Confirm load (${done} of ${tally.length} checked)`}
+                <button className={cx(btn.primary, "mt-3 w-full")} disabled={busy === r.id} onClick={() => load(r.id)}>
+                  {busy === r.id ? "Saving…" : done === tally.length ? "Truck is loaded" : `Confirm load (${done} of ${tally.length} checked)`}
                 </button>
               </>
             ) : null}

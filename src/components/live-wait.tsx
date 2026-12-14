@@ -14,7 +14,7 @@ export function LiveWait({ title, error }: { title: string; error: string | null
           </button>
         </>
       ) : (
-        <p className="text-sm text-muted">Opening the cooler…</p>
+        <p className="text-sm text-muted">Loading…</p>
       )}
     </Page>
   );

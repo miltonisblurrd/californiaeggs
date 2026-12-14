@@ -4,12 +4,14 @@ import { cookies } from "next/headers";
 import type { PoolClient } from "pg";
 import { db } from "@/lib/db";
 import { readSession, SESSION_COOKIE, type Seat } from "@/lib/session";
-import type { Bill, Count, Incoming, Lot, Move, Product, VendorCheck } from "@/lib/types";
+import { SCHEDULE } from "@/lib/data";
+import { nextServiceDay, weekday } from "@/lib/derive";
+import type { Bill, Count, Customer, Incoming, Invoice, Line, Lot, Move, Order, PayMethod, Payment, Product, Route, VendorCheck } from "@/lib/types";
 
 const TZ = "America/Los_Angeles";
 const local = (col: string) => `to_char(${col} at time zone '${TZ}', 'YYYY-MM-DD"T"HH24:MI:SS')`;
 
-const NAME: Record<Seat, string> = { warehouse: "Alejandro", laura: "Laura", colin: "Colin" };
+const NAME: Record<Seat, string> = { warehouse: "Alejandro", laura: "Laura", colin: "Colin", alma: "Alma", driver: "Driver" };
 
 export type LiveVendor = { id: string; name: string; kind: "egg" | "cheese" };
 
@@ -23,6 +25,11 @@ export type Live = {
   bills: Bill[];
   checks: VendorCheck[];
   counts: Count[];
+  customers: Customer[];
+  routes: Route[];
+  orders: Order[];
+  invoices: Invoice[];
+  payments: Payment[];
 };
 
 class Problem extends Error {}
@@ -73,10 +80,37 @@ export async function loadLive(): Promise<Live | { error: string }> {
   }
 }
 
+async function ensureRoutes(today: string) {
+  const dates: string[] = [];
+  let d = weekday(today) === 0 || weekday(today) === 6 ? nextServiceDay(today) : today;
+  while (dates.length < 5) {
+    dates.push(d);
+    d = nextServiceDay(d);
+  }
+  const { rows } = await db.query<{ id: string }>("select id from public.routes where date = any($1::date[])", [dates]);
+  const have = new Set(rows.map((r) => r.id));
+  const missing = dates.flatMap((date) => (SCHEDULE[weekday(date)] ?? []).map((p) => ({ ...p, date, id: `r${p.number}-${date}` }))).filter((r) => !have.has(r.id));
+  if (!missing.length) return;
+  await tx(async (c) => {
+    for (const r of missing) {
+      const made = await c.query("insert into public.routes (id, number, date, driver) values ($1, $2, $3, $4) on conflict do nothing", [r.id, r.number, r.date, r.driver]);
+      if (!made.rowCount) continue;
+      await c.query(
+        `insert into public.orders (route_id, customer_id, lines)
+         select $1, id, case when standing then usual_order else '[]'::jsonb end from public.customers where route_no = $2
+         on conflict do nothing`,
+        [r.id, r.number]
+      );
+    }
+  });
+}
+
 async function loadLiveRun(): Promise<Live> {
-  await seat(["warehouse", "laura", "colin"]);
-  const [today, products, vendors, lots, moves, incoming, bills, checks, counts] = await Promise.all([
-    db.query<{ d: string }>(`select to_char(now() at time zone '${TZ}', 'YYYY-MM-DD') d`),
+  await seat(["warehouse", "laura", "colin", "alma", "driver"]);
+  const now = await db.query<{ d: string }>(`select to_char(now() at time zone '${TZ}', 'YYYY-MM-DD') d`);
+  await ensureRoutes(now.rows[0].d);
+  const [today, products, vendors, lots, moves, incoming, bills, checks, counts, customers, routes, orders, invoices, payments] = await Promise.all([
+    Promise.resolve(now),
     db.query(`select id, name, kind, sell_price, unit, alt_unit, note, active from public.products order by
       array_position(array['jumbo-carton','jumbo-loose','jl-brown','xl-loose','xl-carton','xl-ow','xl-owb','xl-brown','large-loose','large-carton','large-brown','large-bc','medium-loose','medium-c','m-5doz','small-loose','xl-4x5'], id), kind, name`),
     db.query(`select id, name, kind from public.vendors order by kind desc, name`),
@@ -91,6 +125,13 @@ async function loadLiveRun(): Promise<Live> {
       from public.vendor_checks c left join public.bills b on b.check_id = c.id group by c.id order by c.written`),
     db.query(`select id, ${local("at")} at, by, typed, expected, status, ${local("approved_at")} approved_at from public.counts
       where kind = 'friday' and status <> 'replaced' order by at desc limit 20`),
+    db.query(`select id, name, city, phone, route_no, stop, standing, usual, terms, usual_order, prices, opening_balance,
+      to_char(opening_since, 'YYYY-MM-DD') opening_since, open_tally from public.customers order by route_no, stop, name`),
+    db.query(`select id, number, to_char(date, 'YYYY-MM-DD') date, driver, status, roa_count, roa_amount, driver_signed, driver_signature,
+      manager_signed, manager_signature, ${local("loaded_at")} loaded_at, ${local("back_at")} back_at from public.routes order by date, number`),
+    db.query(`select route_id, customer_id, lines, swap, called, extra, outcome from public.orders`),
+    db.query(`select number, route_id, customer_id, to_char(date, 'YYYY-MM-DD') date, lines, prices, swap, status, result, entered_count from public.invoices order by number`),
+    db.query(`select id, customer_id, amount, method, check_no, ${local("at")} at, by, route_id from public.payments order by at`),
   ]);
 
   return {
@@ -166,6 +207,67 @@ async function loadLiveRun(): Promise<Live> {
       status: r.status === "waiting" ? "submitted" : "approved",
       approvedAt: r.approved_at ?? undefined,
     })),
+    customers: customers.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      city: r.city,
+      phone: r.phone ?? undefined,
+      routeNo: r.route_no,
+      stop: r.stop,
+      standing: r.standing,
+      usual: r.usual,
+      terms: r.terms,
+      usualOrder: r.usual_order,
+      prices: r.prices,
+      openingBalance: Number(r.opening_balance),
+      openingSince: r.opening_since ?? undefined,
+      openTally: r.open_tally || undefined,
+    })),
+    routes: routes.rows.map((r) => ({
+      id: r.id,
+      number: r.number,
+      date: r.date,
+      driver: r.driver,
+      status: r.status,
+      roa: { count: r.roa_count, amount: Number(r.roa_amount) },
+      driverSigned: r.driver_signed ?? undefined,
+      driverSignature: r.driver_signature ?? undefined,
+      managerSigned: r.manager_signed ?? undefined,
+      managerSignature: r.manager_signature ?? undefined,
+      loadedAt: r.loaded_at ?? undefined,
+      backAt: r.back_at ?? undefined,
+    })),
+    orders: orders.rows.map((r) => ({
+      routeId: r.route_id,
+      customerId: r.customer_id,
+      lines: r.lines,
+      swap: r.swap ?? undefined,
+      called: r.called,
+      extra: r.extra || undefined,
+      outcome: r.outcome ?? undefined,
+    })),
+    invoices: invoices.rows.map((r) => ({
+      number: Number(r.number),
+      routeId: r.route_id,
+      customerId: r.customer_id,
+      date: r.date,
+      lines: r.lines,
+      prices: r.prices,
+      swap: r.swap ?? undefined,
+      status: r.status,
+      result: r.result ?? undefined,
+      enteredCount: r.entered_count,
+    })),
+    payments: payments.rows.map((r) => ({
+      id: String(r.id),
+      customerId: r.customer_id,
+      amount: Number(r.amount),
+      method: r.method,
+      checkNo: r.check_no ?? undefined,
+      at: r.at,
+      by: r.by,
+      routeId: r.route_id ?? undefined,
+    })),
   };
 }
 
@@ -195,11 +297,11 @@ async function takeOldest(c: PoolClient, productId: string, boxes: number) {
 
 async function insertMove(
   c: PoolClient,
-  m: { kind: Move["kind"]; productId: string; vendorId: string | null; boxes: number; cost: number | null; who: string; note: string | null; lotId?: string | null }
+  m: { kind: Move["kind"]; productId: string; vendorId: string | null; boxes: number; cost: number | null; who: string; note: string | null; lotId?: string | null; routeId?: string | null }
 ) {
   const { rows } = await c.query<{ id: string }>(
-    "insert into public.moves (kind, product_id, vendor_id, boxes, cost, who, note, lot_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
-    [m.kind, m.productId, m.vendorId, m.boxes, m.cost, m.who, m.note, m.lotId ?? null]
+    "insert into public.moves (kind, product_id, vendor_id, boxes, cost, who, note, lot_id, route_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id",
+    [m.kind, m.productId, m.vendorId, m.boxes, m.cost, m.who, m.note, m.lotId ?? null, m.routeId ?? null]
   );
   return rows[0].id;
 }
@@ -551,4 +653,348 @@ export async function writeCheckLive(input: { vendorId: string; number: string; 
 
 export async function markCashedLive(checkId: string, cashed: boolean): Promise<Result> {
   return attempt(() => markCashedLiveRun(checkId, cashed));
+}
+
+const METHODS: PayMethod[] = ["cash", "check", "charge", "zelle", "money-order"];
+
+function cleanLines(lines: Line[]) {
+  const out: Line[] = [];
+  for (const l of lines) {
+    const boxes = Math.floor(Number(l.boxes));
+    if (!l.productId || !Number.isFinite(boxes) || boxes < 0) throw new Problem("Boxes must be whole numbers.");
+    if (boxes > 0) out.push({ productId: l.productId, boxes });
+  }
+  return out;
+}
+
+async function lockRoute(c: PoolClient, routeId: string, status: Route["status"], wrong: string) {
+  const { rows } = await c.query<{ number: number; driver: string; status: string; date: string }>(
+    "select number, driver, status, to_char(date, 'YYYY-MM-DD') date from public.routes where id = $1 for update",
+    [routeId]
+  );
+  if (!rows[0]) throw new Problem("That route isn’t in the app.");
+  if (rows[0].status !== status) throw new Problem(wrong);
+  return rows[0];
+}
+
+async function saveOrderLiveRun(input: { routeId: string; customerId: string; lines?: Line[]; swap?: Line | null; called?: boolean; outcome?: "no-order" | "no-delivery" | null }) {
+  await seat(["alma"]);
+  await tx(async (c) => {
+    await lockRoute(c, input.routeId, "calling", "Invoices for this route already went out.");
+    const sets: string[] = [];
+    const vals: unknown[] = [input.routeId, input.customerId];
+    const put = (col: string, v: unknown) => {
+      vals.push(v);
+      sets.push(`${col} = $${vals.length}`);
+    };
+    if (input.lines) put("lines", JSON.stringify(cleanLines(input.lines)));
+    if (input.swap !== undefined) put("swap", input.swap ? JSON.stringify({ productId: input.swap.productId, boxes: 1 }) : null);
+    if (input.called !== undefined) put("called", input.called);
+    if (input.outcome !== undefined) put("outcome", input.outcome);
+    if (!sets.length) return;
+    const { rowCount } = await c.query(`update public.orders set ${sets.join(", ")} where route_id = $1 and customer_id = $2`, vals);
+    if (!rowCount) throw new Problem("That customer isn’t on this route.");
+  });
+}
+
+async function addOffDayLiveRun(routeId: string, customerId: string) {
+  await seat(["alma"]);
+  await tx(async (c) => {
+    await lockRoute(c, routeId, "calling", "Invoices for this route already went out.");
+    await c.query("insert into public.orders (route_id, customer_id, called, extra) values ($1, $2, true, true) on conflict do nothing", [routeId, customerId]);
+  });
+}
+
+async function reorderStopsLiveRun(routeNo: number, customerIds: string[]) {
+  await seat(["alma"]);
+  await tx(async (c) => {
+    for (let i = 0; i < customerIds.length; i++) {
+      await c.query("update public.customers set stop = $3 where id = $1 and route_no = $2", [customerIds[i], routeNo, i + 1]);
+    }
+  });
+}
+
+async function sendInvoicesLiveRun(routeId: string) {
+  await seat(["alma"]);
+  await tx(async (c) => {
+    const route = await lockRoute(c, routeId, "calling", "Invoices for this route already went out.");
+    const { rows } = await c.query<{ customer_id: string; lines: Line[]; swap: Line | null; prices: Record<string, number> }>(
+      `select o.customer_id, o.lines, o.swap, cu.prices from public.orders o join public.customers cu on cu.id = o.customer_id
+       where o.route_id = $1 order by o.extra, cu.stop, cu.name`,
+      [routeId]
+    );
+    const list = await c.query<{ id: string; sell_price: string | null }>("select id, sell_price from public.products");
+    const listPrice = Object.fromEntries(list.rows.map((p) => [p.id, Number(p.sell_price ?? 0)]));
+    for (const o of rows) {
+      const lines = o.lines.filter((l) => l.boxes > 0);
+      if (!lines.length) continue;
+      const prices = Object.fromEntries(lines.map((l) => [l.productId, Number(o.prices?.[l.productId] ?? listPrice[l.productId] ?? 0)]));
+      await c.query(
+        "insert into public.invoices (route_id, customer_id, date, lines, prices, swap) values ($1, $2, $3, $4, $5, $6)",
+        [routeId, o.customer_id, route.date, JSON.stringify(lines), JSON.stringify(prices), o.swap ? JSON.stringify(o.swap) : null]
+      );
+    }
+    await c.query("update public.routes set status = 'ready' where id = $1", [routeId]);
+  });
+}
+
+async function saveCustomerLiveRun(input: Customer) {
+  await seat(["alma", "colin"]);
+  const name = input.name.trim();
+  const city = input.city.trim();
+  if (!name || !city) throw new Problem("Add a name and a city.");
+  const routeNo = Math.floor(Number(input.routeNo));
+  if (!Object.values(SCHEDULE).flat().some((r) => r.number === routeNo)) throw new Problem("Pick a driver.");
+  if (!METHODS.includes(input.usual)) throw new Problem("Pick how they usually pay.");
+  const usual = cleanLines(input.usualOrder);
+  const prices: Record<string, number> = {};
+  for (const [k, v] of Object.entries(input.prices ?? {})) {
+    const n = Math.round(Number(v) * 100) / 100;
+    if (!(n >= 0)) throw new Problem("Prices can’t be negative.");
+    prices[k] = n;
+  }
+  const id = input.id || `c-${crypto.randomUUID().slice(0, 8)}`;
+  await tx(async (c) => {
+    const before = await c.query<{ stop: number; route_no: number }>("select stop, route_no from public.customers where id = $1 for update", [id]);
+    let stop = Math.max(1, Math.floor(Number(input.stop) || 1));
+    if (!before.rows[0] || before.rows[0].route_no !== routeNo) {
+      const last = await c.query<{ n: number | null }>("select max(stop) n from public.customers where route_no = $1", [routeNo]);
+      stop = (last.rows[0].n ?? 0) + 1;
+    }
+    await c.query(
+      `insert into public.customers (id, name, city, phone, route_no, stop, standing, usual, terms, usual_order, prices)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (id) do update set name = excluded.name, city = excluded.city, phone = excluded.phone, route_no = excluded.route_no,
+         stop = excluded.stop, standing = excluded.standing, usual = excluded.usual, terms = excluded.terms,
+         usual_order = excluded.usual_order, prices = excluded.prices`,
+      [id, name, city, input.phone?.trim() || null, routeNo, stop, !!input.standing, input.usual, input.usual === "charge" ? "Net 30" : "COD", JSON.stringify(usual), JSON.stringify(prices)]
+    );
+    await c.query(
+      `delete from public.orders o using public.routes r
+       where o.route_id = r.id and r.status = 'calling' and o.customer_id = $1 and not o.extra and r.number <> $2`,
+      [id, routeNo]
+    );
+    await c.query(
+      `insert into public.orders (route_id, customer_id, lines)
+       select r.id, $1, $3 from public.routes r where r.status = 'calling' and r.number = $2
+       on conflict do nothing`,
+      [id, routeNo, input.standing ? JSON.stringify(usual) : "[]"]
+    );
+  });
+}
+
+function routeTallyOf(invoices: { lines: Line[]; swap: Line | null }[]) {
+  const tally: Record<string, number> = {};
+  for (const i of invoices) for (const l of i.swap ? [...i.lines, i.swap] : i.lines) tally[l.productId] = (tally[l.productId] ?? 0) + l.boxes;
+  return tally;
+}
+
+async function loadRouteLiveRun(routeId: string) {
+  const s = await seat(["warehouse"]);
+  await tx(async (c) => {
+    const route = await lockRoute(c, routeId, "ready", "That truck was already loaded, or Alma hasn’t sent its invoices.");
+    const inv = await c.query<{ lines: Line[]; swap: Line | null }>("select lines, swap from public.invoices where route_id = $1 and status <> 'void'", [routeId]);
+    const note = `Route ${route.number}, ${route.driver}`;
+    for (const [productId, boxes] of Object.entries(routeTallyOf(inv.rows))) {
+      const taken = await takeOldest(c, productId, boxes);
+      for (const t of taken) {
+        await insertMove(c, { kind: "load", productId, vendorId: t.vendorId, boxes: -t.boxes, cost: t.cost, who: NAME[s], note, lotId: t.lotId, routeId });
+      }
+      const short = boxes - taken.reduce((n, t) => n + t.boxes, 0);
+      if (short > 0) {
+        await insertMove(c, { kind: "load", productId, vendorId: null, boxes: 0, cost: null, who: NAME[s], note: `Route ${route.number} needed ${short} more than the cooler showed`, routeId });
+      }
+    }
+    await c.query("update public.routes set status = 'loaded', loaded_at = now() where id = $1", [routeId]);
+  });
+}
+
+async function putBack(c: PoolClient, productId: string, boxes: number, who: string, note: string, routeId: string) {
+  const loaded = await c.query<{ lot_id: string; vendor_id: string | null; cost: string | null; out: number; back: number }>(
+    `select m.lot_id, m.vendor_id, m.cost, -sum(m.boxes) filter (where m.kind = 'load') out, coalesce(sum(m.boxes) filter (where m.kind = 'return'), 0) back
+     from public.moves m where m.route_id = $1 and m.product_id = $2 and m.lot_id is not null and m.kind in ('load', 'return')
+     group by m.lot_id, m.vendor_id, m.cost order by m.lot_id desc`,
+    [routeId, productId]
+  );
+  for (const l of loaded.rows) {
+    const n = Math.min(boxes, Number(l.out ?? 0) - Number(l.back));
+    if (n <= 0) continue;
+    await c.query("update public.lots set boxes = boxes + $2 where id = $1", [l.lot_id, n]);
+    await insertMove(c, { kind: "return", productId, vendorId: l.vendor_id, boxes: n, cost: l.cost === null ? null : Number(l.cost), who, note, lotId: l.lot_id, routeId });
+    boxes -= n;
+    if (!boxes) return;
+  }
+  const { rows } = await c.query<{ id: string; vendor_id: string | null; cost: string | null }>(
+    "select id, vendor_id, cost from public.lots where product_id = $1 order by (boxes > 0) desc, received_at desc, id desc limit 1 for update",
+    [productId]
+  );
+  const lot = rows[0];
+  if (lot) {
+    await c.query("update public.lots set boxes = boxes + $2 where id = $1", [lot.id, boxes]);
+    await insertMove(c, { kind: "return", productId, vendorId: lot.vendor_id, boxes, cost: lot.cost === null ? null : Number(lot.cost), who, note, lotId: lot.id, routeId });
+    return;
+  }
+  const moveId = await insertMove(c, { kind: "return", productId, vendorId: null, boxes, cost: null, who, note, routeId });
+  const made = await c.query<{ id: string }>("insert into public.lots (product_id, vendor_id, boxes, cost, move_id) values ($1, null, $2, null, $3) returning id", [productId, boxes, moveId]);
+  await c.query("update public.moves set lot_id = $2 where id = $1", [moveId, made.rows[0].id]);
+}
+
+async function checkInLiveRun(routeId: string, signature: string) {
+  const s = await seat(["warehouse"]);
+  if (!signature) throw new Problem("Sign to check in.");
+  await tx(async (c) => {
+    const route = await lockRoute(c, routeId, "back", "That truck was already checked in, or the bag isn’t turned in yet.");
+    const inv = await c.query<{ status: string; lines: Line[]; swap: Line | null; result: { delivered: Line[] } | null }>(
+      "select status, lines, swap, result from public.invoices where route_id = $1",
+      [routeId]
+    );
+    for (const i of inv.rows) {
+      for (const l of i.lines) {
+        const got = i.status === "void" ? 0 : i.result?.delivered.find((d) => d.productId === l.productId)?.boxes ?? l.boxes;
+        if (got < l.boxes) {
+          await putBack(c, l.productId, l.boxes - got, NAME[s], `Back from route ${route.number} (${i.status === "void" ? "voided stop" : "short at the door"})`, routeId);
+        }
+      }
+      if (i.status === "delivered" && i.swap) {
+        await insertMove(c, { kind: "expired", productId: i.swap.productId, vendorId: null, boxes: 0, cost: null, who: NAME[s], note: `${i.swap.boxes} expired box back from route ${route.number}. Not added to the cooler.`, routeId });
+      }
+    }
+    await c.query("update public.routes set status = 'checkedIn', manager_signed = $2, manager_signature = $3 where id = $1", [routeId, NAME[s], signature]);
+  });
+}
+
+async function startRouteLiveRun(routeId: string) {
+  await seat(["driver"]);
+  await tx(async (c) => {
+    await lockRoute(c, routeId, "loaded", "Alejandro hasn’t loaded this truck yet.");
+    await c.query("update public.routes set status = 'out' where id = $1", [routeId]);
+  });
+}
+
+async function lockStop(c: PoolClient, number: number) {
+  const { rows } = await c.query<{ route_id: string; status: string; lines: Line[]; prices: Record<string, number> }>(
+    "select route_id, status, lines, prices from public.invoices where number = $1 for update",
+    [number]
+  );
+  if (!rows[0]) throw new Problem("That invoice isn’t on any route.");
+  await lockRoute(c, rows[0].route_id, "out", "This route isn’t on the road.");
+  return rows[0];
+}
+
+async function saveStopLiveRun(number: number, input: { delivered: Line[]; method: PayMethod; checkNo?: string; signature?: string; signedBy?: string }) {
+  await seat(["driver"]);
+  if (!METHODS.includes(input.method)) throw new Problem("Pick how they paid.");
+  if (input.method === "check" && !input.checkNo?.trim()) throw new Problem("Add the check number.");
+  await tx(async (c) => {
+    const inv = await lockStop(c, number);
+    if (inv.status !== "open") throw new Problem("That stop was already saved.");
+    const delivered = inv.lines.map((l) => {
+      const n = Math.floor(Number(input.delivered.find((d) => d.productId === l.productId)?.boxes ?? 0));
+      if (!(n >= 0) || n > l.boxes) throw new Problem("Delivered can’t be more than what was ordered.");
+      return { productId: l.productId, boxes: n };
+    });
+    const amount = Math.round(delivered.reduce((n, l) => n + l.boxes * Number(inv.prices[l.productId] ?? 0), 0) * 100) / 100;
+    const at = await c.query<{ at: string }>(`select ${local("now()")} at`);
+    const result = {
+      delivered,
+      method: input.method,
+      amount,
+      checkNo: input.method === "check" ? input.checkNo!.trim() : undefined,
+      signature: input.signature || undefined,
+      signedBy: input.signedBy?.trim() || undefined,
+      at: at.rows[0].at,
+    };
+    await c.query("update public.invoices set status = 'delivered', result = $2 where number = $1", [number, JSON.stringify(result)]);
+  });
+}
+
+async function voidStopLiveRun(number: number) {
+  await seat(["driver"]);
+  await tx(async (c) => {
+    const inv = await lockStop(c, number);
+    if (inv.status !== "open") throw new Problem("That stop was already saved.");
+    await c.query("update public.invoices set status = 'void', result = null where number = $1", [number]);
+  });
+}
+
+async function reopenStopLiveRun(number: number) {
+  await seat(["driver"]);
+  await tx(async (c) => {
+    await lockStop(c, number);
+    await c.query("update public.invoices set status = 'open', result = null where number = $1", [number]);
+  });
+}
+
+async function submitBagLiveRun(routeId: string, roa: { customerId: string; amount: number; checkNo?: string }[], signature: string) {
+  await seat(["driver"]);
+  if (!signature) throw new Problem("Sign the route sheet first.");
+  const clean = roa.map((p) => ({ customerId: p.customerId, amount: Math.round(Number(p.amount) * 100) / 100, checkNo: p.checkNo?.trim() || null }));
+  if (clean.some((p) => !(p.amount > 0))) throw new Problem("Each R.O.A. payment needs an amount.");
+  await tx(async (c) => {
+    const route = await lockRoute(c, routeId, "out", "This route isn’t on the road.");
+    const open = await c.query("select 1 from public.invoices where route_id = $1 and status = 'open' limit 1", [routeId]);
+    if (open.rowCount) throw new Problem("Finish every stop first.");
+    for (const p of clean) {
+      await c.query("insert into public.payments (customer_id, amount, method, check_no, by, route_id) values ($1, $2, $3, $4, $5, $6)", [
+        p.customerId,
+        p.amount,
+        p.checkNo ? "check" : "cash",
+        p.checkNo,
+        route.driver,
+        routeId,
+      ]);
+    }
+    await c.query(
+      "update public.routes set status = 'back', back_at = now(), roa_count = $2, roa_amount = $3, driver_signed = driver, driver_signature = $4 where id = $1",
+      [routeId, clean.length, clean.reduce((n, p) => n + p.amount, 0), signature]
+    );
+  });
+}
+
+export async function saveOrderLive(input: { routeId: string; customerId: string; lines?: Line[]; swap?: Line | null; called?: boolean; outcome?: "no-order" | "no-delivery" | null }): Promise<Result> {
+  return attempt(() => saveOrderLiveRun(input));
+}
+
+export async function addOffDayLive(routeId: string, customerId: string): Promise<Result> {
+  return attempt(() => addOffDayLiveRun(routeId, customerId));
+}
+
+export async function reorderStopsLive(routeNo: number, customerIds: string[]): Promise<Result> {
+  return attempt(() => reorderStopsLiveRun(routeNo, customerIds));
+}
+
+export async function sendInvoicesLive(routeId: string): Promise<Result> {
+  return attempt(() => sendInvoicesLiveRun(routeId));
+}
+
+export async function saveCustomerLive(input: Customer): Promise<Result> {
+  return attempt(() => saveCustomerLiveRun(input));
+}
+
+export async function loadRouteLive(routeId: string): Promise<Result> {
+  return attempt(() => loadRouteLiveRun(routeId));
+}
+
+export async function checkInLive(routeId: string, signature: string): Promise<Result> {
+  return attempt(() => checkInLiveRun(routeId, signature));
+}
+
+export async function startRouteLive(routeId: string): Promise<Result> {
+  return attempt(() => startRouteLiveRun(routeId));
+}
+
+export async function saveStopLive(number: number, input: { delivered: Line[]; method: PayMethod; checkNo?: string; signature?: string; signedBy?: string }): Promise<Result> {
+  return attempt(() => saveStopLiveRun(number, input));
+}
+
+export async function voidStopLive(number: number): Promise<Result> {
+  return attempt(() => voidStopLiveRun(number));
+}
+
+export async function reopenStopLive(number: number): Promise<Result> {
+  return attempt(() => reopenStopLiveRun(number));
+}
+
+export async function submitBagLive(routeId: string, roa: { customerId: string; amount: number; checkNo?: string }[], signature: string): Promise<Result> {
+  return attempt(() => submitBagLiveRun(routeId, roa, signature));
 }

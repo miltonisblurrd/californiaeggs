@@ -3,10 +3,12 @@
 import { customerOf, routeSheet } from "@/lib/derive";
 import { money } from "@/lib/format";
 import { useDemo } from "@/lib/store";
+import type { DemoState } from "@/lib/types";
 import { cx } from "./ui";
 
-export function RouteSheetCard({ routeId, roa, showNumber = true }: { routeId: string; roa?: { count: number; amount: number }; showNumber?: boolean }) {
-  const s = useDemo();
+export function RouteSheetCard({ routeId, roa, showNumber = true, s: given }: { routeId: string; roa?: { count: number; amount: number }; showNumber?: boolean; s?: DemoState }) {
+  const demo = useDemo();
+  const s = given ?? demo;
   const sheet = routeSheet(s, routeId);
   const route = sheet.route;
   const shownRoa = roa ?? route.roa ?? { count: 0, amount: 0 };

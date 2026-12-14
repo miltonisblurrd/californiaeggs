@@ -9,7 +9,8 @@ import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { actions, useDemo, useLoaded } from "@/lib/store";
 import { day } from "@/lib/format";
-import { dayRoutes, nextServiceDay } from "@/lib/derive";
+import { dayRoutes, driverNames, nextServiceDay, pickedDriverRoute } from "@/lib/derive";
+import { useLive } from "@/lib/live";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { signOut } from "@/app/sign-in/actions";
 import { btn, cx } from "./ui";
@@ -129,50 +130,62 @@ function ColinRange() {
   );
 }
 
-function DriverDate() {
-  const s = useDemo();
-  const current = s.routes.find((r) => r.id === s.driverRoute);
-  const dates = [...new Set(s.routes.filter((r) => r.driver === current?.driver).map((r) => r.date))].sort();
-  const value = s.driverDate === "week" || (s.driverDate && dates.includes(s.driverDate)) ? s.driverDate : current?.date ?? dates[0];
+const pickerTrigger = "press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold";
+const pickerItem = "flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold";
+
+function DriverPick() {
+  const { s } = useLive();
+  if (!s) return null;
+  const names = driverNames(s);
+  const { name, mine, route } = pickedDriverRoute(s);
+  const dates = [...new Set(mine.map((r) => r.date))].sort();
+  const value = s.driverDate === "week" ? "week" : route?.date;
   return (
-    <Select
-      items={[{ value: "week", label: "This week" }, ...dates.map((d) => ({ value: d, label: day(d) }))]}
-      value={value}
-      onValueChange={(v) => v && actions.pickDriverDate(v)}
-    >
-      <SelectTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="overlay-surface max-h-72 min-w-44 overflow-auto rounded-[18px] bg-card p-1.5">
-        <SelectItem value="week" className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
-          This week
-        </SelectItem>
-        {dates.map((d) => (
-          <SelectItem key={d} value={d} className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
-            {day(d)}
+    <div className="flex items-center gap-2">
+      <Select items={names.map((n) => ({ value: n, label: n }))} value={name ?? null} onValueChange={(v) => v && actions.pickDriverName(v)}>
+        <SelectTrigger className={pickerTrigger}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="overlay-surface max-h-72 min-w-36 overflow-auto rounded-[18px] bg-card p-1.5">
+          {names.map((n) => (
+            <SelectItem key={n} value={n} className={pickerItem}>
+              {n}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select items={[{ value: "week", label: "This week" }, ...dates.map((d) => ({ value: d, label: day(d) }))]} value={value ?? null} onValueChange={(v) => v && actions.pickDriverDate(v)}>
+        <SelectTrigger className={pickerTrigger}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="overlay-surface max-h-72 min-w-44 overflow-auto rounded-[18px] bg-card p-1.5">
+          <SelectItem value="week" className={pickerItem}>
+            This week
           </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          {dates.map((d) => (
+            <SelectItem key={d} value={d} className={pickerItem}>
+              {day(d)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
 function AlmaDate() {
-  const s = useDemo();
+  const { s } = useLive();
+  if (!s) return null;
   const dates = [...new Set(s.routes.map((r) => r.date))].sort();
   const value = s.almaDate && dates.includes(s.almaDate) ? s.almaDate : dates.find((d) => d > s.today) ?? dates[dates.length - 1];
   return (
-    <Select
-      items={dates.map((d) => ({ value: d, label: day(d) }))}
-      value={value}
-      onValueChange={(v) => v && actions.pickAlmaDate(v)}
-    >
-      <SelectTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
+    <Select items={dates.map((d) => ({ value: d, label: day(d) }))} value={value ?? null} onValueChange={(v) => v && actions.pickAlmaDate(v)}>
+      <SelectTrigger className={pickerTrigger}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent className="overlay-surface max-h-72 min-w-44 overflow-auto rounded-[18px] bg-card p-1.5">
         {dates.map((d) => (
-          <SelectItem key={d} value={d} className="flex min-h-11 items-center rounded-xl px-3 text-[15px] data-highlighted:bg-line/60 data-selected:font-semibold">
+          <SelectItem key={d} value={d} className={pickerItem}>
             {day(d)}
           </SelectItem>
         ))}
@@ -263,7 +276,8 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }
 
-  const live = path.startsWith("/warehouse") || path.startsWith("/laura") || path === "/colin/friday" || path === "/colin/cooler";
+  const sales = path.startsWith("/alma") || path.startsWith("/driver");
+  const live = path.startsWith("/warehouse") || path.startsWith("/laura") || path === "/colin/friday" || path === "/colin/cooler" || path === "/colin/customers";
 
   return (
     <>
@@ -282,11 +296,18 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
             {live ? <span className="text-sm font-medium text-ink">{day(realToday())}</span> : path.startsWith("/alma") || path.startsWith("/driver") || path.startsWith("/colin") || path === "/sign-in" ? null : <span className="text-sm font-medium text-ink">{day(s.today)}</span>}
           </Link>
-          {live ? (
+          {sales ? (
+            <div className="flex items-center gap-1">
+              {path.startsWith("/alma") ? <AlmaDate /> : <DriverPick />}
+              <form action={signOut}>
+                <button type="submit" className={btn.ghost}>Sign out</button>
+              </form>
+            </div>
+          ) : live ? (
             <form action={signOut}>
               <button type="submit" className={btn.ghost}>Sign out</button>
             </form>
-          ) : path.startsWith("/alma") ? <AlmaDate /> : path.startsWith("/driver") ? <DriverDate /> : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path === "/sign-in" || path.startsWith("/inputter") ? null : (
+          ) : path.startsWith("/colin") ? <ColinRange /> : path === "/" || path === "/sign-in" || path.startsWith("/inputter") ? null : (
           <Menu>
             <MenuTrigger className="press surface inline-flex h-10 items-center gap-2 rounded-2xl bg-card px-3 text-sm font-semibold">
               {seat ? seat.name : "Choose seat"}

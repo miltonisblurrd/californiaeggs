@@ -6,11 +6,13 @@ import { useParams, useRouter } from "next/navigation";
 import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { SignaturePad } from "@/components/signature-pad";
+import { LiveWait } from "@/components/live-wait";
 import { BoxStepper, Label, Notice, Segments, Tag, TextField, btn, cx } from "@/components/ui";
+import { reopenStopLive, saveStopLive, voidStopLive } from "@/app/live-actions";
 import { customerBalance, customerOf, productName, routeInvoices, routeOf } from "@/lib/derive";
 import { METHOD, day, money, time } from "@/lib/format";
-import { actions, useDemo } from "@/lib/store";
-import type { PayMethod, ProductId } from "@/lib/types";
+import { save as saveLive, useLive } from "@/lib/live";
+import type { DemoState, PayMethod, ProductId } from "@/lib/types";
 
 const METHODS: { value: PayMethod; label: string }[] = [
   { value: "cash", label: "Cash" },
@@ -25,7 +27,8 @@ const MORE: { value: PayMethod; label: string }[] = [
 
 export default function Stop() {
   const params = useParams<{ invoice: string }>();
-  const s = useDemo();
+  const { s, error } = useLive();
+  if (!s) return <LiveWait title={`Invoice ${params.invoice}`} error={error} />;
   const inv = s.invoices.find((i) => i.number === Number(params.invoice));
   if (!inv) {
     return (
@@ -37,11 +40,10 @@ export default function Stop() {
       </div>
     );
   }
-  return <StopForm key={`${inv.number}-${inv.status}`} number={inv.number} />;
+  return <StopForm key={`${inv.number}-${inv.status}`} s={s} number={inv.number} />;
 }
 
-function StopForm({ number }: { number: number }) {
-  const s = useDemo();
+function StopForm({ s, number }: { s: DemoState; number: number }) {
   const router = useRouter();
   const inv = s.invoices.find((i) => i.number === number)!;
   const c = customerOf(s, inv.customerId);
@@ -58,21 +60,27 @@ function StopForm({ number }: { number: number }) {
   const [checkNo, setCheckNo] = useState(inv.result?.checkNo ?? "");
   const [signature, setSignature] = useState<string | undefined>(inv.result?.signature);
   const [signedBy, setSignedBy] = useState(inv.result?.signedBy ?? "");
+  const [busy, setBusy] = useState(false);
 
   const amount = inv.lines.reduce((n, l) => n + (delivered[l.productId] ?? 0) * inv.prices[l.productId], 0);
   const ordered = inv.lines.reduce((n, l) => n + l.boxes * inv.prices[l.productId], 0);
   const short = inv.lines.filter((l) => (delivered[l.productId] ?? 0) < l.boxes);
   const missing = [!signature && "a signature", !method && "how they paid", method === "check" && !checkNo.trim() && "the check number"].filter(Boolean);
 
-  function save() {
+  async function save() {
     if (!method) return;
-    actions.saveStop(inv.number, {
-      delivered: inv.lines.map((l) => ({ productId: l.productId, boxes: delivered[l.productId] ?? 0 })),
-      method,
-      checkNo: method === "check" ? checkNo.trim() : undefined,
-      signature,
-      signedBy: signedBy.trim() || undefined,
-    });
+    setBusy(true);
+    const ok = await saveLive(() =>
+      saveStopLive(inv.number, {
+        delivered: inv.lines.map((l) => ({ productId: l.productId, boxes: delivered[l.productId] ?? 0 })),
+        method,
+        checkNo: method === "check" ? checkNo.trim() : undefined,
+        signature,
+        signedBy: signedBy.trim() || undefined,
+      })
+    );
+    setBusy(false);
+    if (!ok) return;
     toast(`${c.name} done`, { description: `${money(amount)} · ${METHOD[method]}` });
     router.push(nextOpen ? `/driver/stop/${nextOpen.number}` : "/driver");
   }
@@ -84,7 +92,7 @@ function StopForm({ number }: { number: number }) {
       confirmLabel: "Void invoice",
     });
     if (!yes) return;
-    actions.voidStop(inv.number);
+    if (!(await saveLive(() => voidStopLive(inv.number)))) return;
     toast(`Invoice ${inv.number} voided`);
     router.push(nextOpen ? `/driver/stop/${nextOpen.number}` : "/driver");
   }
@@ -208,8 +216,8 @@ function StopForm({ number }: { number: number }) {
             ) : null}
           </section>
 
-          <button className={btn.primary} disabled={missing.length > 0} onClick={save}>
-            {missing.length ? `Add ${missing.join(" and ")}` : `Save · ${money(amount)}`}
+          <button className={btn.primary} disabled={missing.length > 0 || busy} onClick={save}>
+            {missing.length ? `Add ${missing.join(" and ")}` : busy ? "Saving…" : `Save · ${money(amount)}`}
           </button>
           <button className={btn.danger} onClick={voidIt}>
             They took nothing. Void invoice
@@ -237,8 +245,8 @@ function StopForm({ number }: { number: number }) {
       {inv.status !== "open" && route.status === "out" ? (
         <button
           className={btn.secondary}
-          onClick={() => {
-            actions.reopenStop(inv.number);
+          onClick={async () => {
+            if (!(await saveLive(() => reopenStopLive(inv.number)))) return;
             toast("Stop reopened", { description: "Fix it and save again." });
           }}
         >

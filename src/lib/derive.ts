@@ -306,3 +306,23 @@ export function statusLabel(status: Route["status"]) {
 export function pullsWithoutInvoice(s: DemoState, since: string) {
   return s.moves.filter((m) => m.kind === "pull" && m.at >= since);
 }
+
+export function driverNames(s: DemoState) {
+  return [...new Set(s.routes.map((r) => r.driver))].sort();
+}
+
+export function pickedDriverRoute(s: DemoState) {
+  const names = driverNames(s);
+  const name = s.driverName && names.includes(s.driverName) ? s.driverName : names[0];
+  const mine = s.routes.filter((r) => r.driver === name).sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
+  const done = ["back", "checkedIn", "audited", "entered"];
+  const picked = s.driverDate && s.driverDate !== "week" ? mine.find((r) => r.date === s.driverDate) : undefined;
+  const route =
+    picked ??
+    mine.find((r) => r.date === s.today) ??
+    mine.find((r) => ["ready", "loaded", "out"].includes(r.status)) ??
+    mine.filter((r) => done.includes(r.status)).pop() ??
+    mine.find((r) => r.date >= s.today) ??
+    mine[mine.length - 1];
+  return { name, mine, route };
+}

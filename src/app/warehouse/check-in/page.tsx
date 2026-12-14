@@ -3,28 +3,31 @@
 import { useState } from "react";
 import { confirm } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
+import { LiveWait } from "@/components/live-wait";
 import { Card, Label, Notice, Page, Row, Sheet, Tag, btn, cx } from "@/components/ui";
+import { checkInLive } from "@/app/live-actions";
 import { day, time } from "@/lib/format";
 import { productName, routeReturns, routeSheet } from "@/lib/derive";
-import { actions, useDemo } from "@/lib/store";
+import { save, useLive } from "@/lib/live";
+import type { DemoState } from "@/lib/types";
 import { SignaturePad } from "@/components/signature-pad";
 
 const WHY = { void: "Voided stop", short: "Short at the door", expired: "Expired, swapped out" };
 
 export default function CheckIn() {
-  const s = useDemo();
+  const { s, error } = useLive();
+  const [openId, setOpenId] = useState<string | null>(null);
+  if (!s) return <LiveWait title="Check in" error={error} />;
   const cameBack = s.routes.filter((r) => ["back", "checkedIn", "audited", "entered"].includes(r.status));
   const waiting = cameBack.filter((r) => !r.managerSigned).sort((a, b) => a.number - b.number);
-  const done = cameBack.filter((r) => r.managerSigned).sort((a, b) => b.number - a.number);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const done = cameBack.filter((r) => r.managerSigned).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number).slice(0, 20);
 
   return (
     <Page title="Check in" sub="Boxes that came back on the truck. Matches the Eggs In line on the route sheet.">
-      <Notice tone="warn">Practice only. Check in uses sample routes until Alma’s routes are set up, so it doesn’t change the real cooler.</Notice>
       {!waiting.length ? <Notice tone="good">No trucks waiting. Every bag that came back is checked in.</Notice> : null}
 
       {waiting.map((r) => (
-        <WaitingRoute key={r.id} routeId={r.id} />
+        <WaitingRoute key={r.id} s={s} routeId={r.id} />
       ))}
 
       {done.length ? (
@@ -40,14 +43,13 @@ export default function CheckIn() {
         </Card>
       ) : null}
       <Sheet open={!!openId} onOpenChange={(o) => !o && setOpenId(null)} title={s.routes.find((r) => r.id === openId)?.driver ?? "Checked in"}>
-        {openId ? <CheckedInDetail routeId={openId} /> : null}
+        {openId ? <CheckedInDetail s={s} routeId={openId} /> : null}
       </Sheet>
     </Page>
   );
 }
 
-function CheckedInDetail({ routeId }: { routeId: string }) {
-  const s = useDemo();
+function CheckedInDetail({ s, routeId }: { s: DemoState; routeId: string }) {
   const r = s.routes.find((x) => x.id === routeId)!;
   const sheet = routeSheet(s, r.id);
   const returns = routeReturns(s, r.id);
@@ -98,12 +100,12 @@ function CheckedInDetail({ routeId }: { routeId: string }) {
   );
 }
 
-function WaitingRoute({ routeId }: { routeId: string }) {
-  const s = useDemo();
+function WaitingRoute({ s, routeId }: { s: DemoState; routeId: string }) {
   const r = s.routes.find((x) => x.id === routeId)!;
   const sheet = routeSheet(s, r.id);
   const returns = routeReturns(s, r.id);
   const [signature, setSignature] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
 
   async function checkIn() {
     const good = returns.filter((x) => x.why !== "expired").reduce((n, x) => n + x.boxes, 0);
@@ -112,8 +114,11 @@ function WaitingRoute({ routeId }: { routeId: string }) {
       description: good ? `${good} ${good === 1 ? "box goes" : "boxes go"} back in the cooler.` : "Nothing goes back in the cooler.",
       confirmLabel: "Check in",
     });
-    if (!yes) return;
-    actions.checkIn(r.id, signature);
+    if (!yes || !signature) return;
+    setBusy(true);
+    const ok = await save(() => checkInLive(r.id, signature));
+    setBusy(false);
+    if (!ok) return;
     toast(`${r.driver}'s truck checked in`, { description: good ? `${good} back in the cooler.` : "Signed." });
   }
 
@@ -162,8 +167,8 @@ function WaitingRoute({ routeId }: { routeId: string }) {
         <Label>Warehouse manager signs</Label>
         <SignaturePad value={signature} onChange={setSignature} placeholder="Alejandro signs here" />
       </div>
-      <button className={cx(btn.primary, "mt-3 w-full")} disabled={!signature} onClick={checkIn}>
-        {signature ? "Check in" : "Sign to check in"}
+      <button className={cx(btn.primary, "mt-3 w-full")} disabled={!signature || busy} onClick={checkIn}>
+        {busy ? "Saving…" : signature ? "Check in" : "Sign to check in"}
       </button>
     </Card>
   );
